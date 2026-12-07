@@ -411,12 +411,12 @@ public partial class CourseWorld : GolfWorld
     {
         ApplyGrass(spec.Preset);
         // treeNear: full-detail trees; beyond it the low-poly copies take over until treeRange (0 = no limit).
-        (float[] lod, float shrubRange, float shrubFraction, float treeNear, float treeRange, bool terrainShadows) = spec.Preset switch
+        (float[] lod, float shrubRange, float shrubFraction, float treeNear, float treeRange, bool terrainShadows, float bushNear) = spec.Preset switch
         {
-            QualityPreset.Low => (new[] { 120f, 300f, 700f }, 150f, 0.35f, 180f, 900f, false),
-            QualityPreset.Medium => (new[] { 170f, 400f, 900f }, 230f, 0.6f, 170f, 1500f, true),
-            QualityPreset.High => (new[] { 240f, 560f, 1200f }, 330f, 1f, 420f, 0f, true),
-            _ => (new[] { 320f, 750f, 1600f }, 450f, 1f, 650f, 0f, true),
+            QualityPreset.Low => (new[] { 120f, 300f, 700f }, 150f, 0.35f, 180f, 900f, false, 0f),
+            QualityPreset.Medium => (new[] { 170f, 400f, 900f }, 230f, 0.6f, 170f, 1500f, true, 60f),
+            QualityPreset.High => (new[] { 240f, 560f, 1200f }, 330f, 1f, 420f, 0f, true, 110f),
+            _ => (new[] { 320f, 750f, 1600f }, 450f, 1f, 650f, 0f, true, 160f),
         };
         for (int l = 0; l < _lods.Length; l++)
             foreach (var mi in _lods[l])
@@ -455,7 +455,18 @@ public partial class CourseWorld : GolfWorld
         {
             var mi = _foliage.Shrubs[i];
             mi.VisibilityRangeEnd = shrubRange;
+            // With leaf-card bushes up close, the smooth blobs only fill in beyond them.
+            mi.VisibilityRangeBegin = bushNear;
+            mi.VisibilityRangeBeginMargin = 0;
             mi.Multimesh.VisibleInstanceCount = shrubFraction >= 1 ? -1 : (int)(_shrubTotals[i] * shrubFraction);
+            mi.CastShadow = spec.Preset >= QualityPreset.High ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
+        }
+        foreach (var mi in _foliage.ShrubsDetail)
+        {
+            mi.Visible = bushNear > 0;
+            mi.VisibilityRangeEnd = bushNear;
+            mi.VisibilityRangeEndMargin = 0;
+            mi.Multimesh.VisibleInstanceCount = shrubFraction >= 1 ? -1 : (int)(mi.Multimesh.InstanceCount * shrubFraction);
             mi.CastShadow = spec.Preset >= QualityPreset.High ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
         }
     }
@@ -493,7 +504,7 @@ public partial class CourseWorld : GolfWorld
                 mm.SetInstanceColor(k++, new Color(t, t, t * (0.92f + (float)rnd.NextDouble() * 0.1f)));
             }
         var mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/course_grass.gdshader") };
-        foreach (var name in new[] { "height_tex", "splat_tex", "variation", "grid_origin", "grid_res", "grid_size", "surf_res", "surf_size" })
+        foreach (var name in new[] { "height_tex", "splat_tex", "variation", "grid_origin", "grid_res", "grid_size", "surf_res", "surf_size", "aerial_tex", "aerial_size_m" })
             mat.SetShaderParameter(name, _terrain.GetShaderParameter(name));
         mat.SetShaderParameter("radius", radius);
         _grass = new MultiMeshInstance3D

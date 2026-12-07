@@ -82,6 +82,7 @@ public sealed class Foliage
         public readonly List<Transform3D> Canopy = new(), Cone = new(), Trunk = new(), Shrub = new();
         public readonly List<Color> CanopyColor = new(), ConeColor = new(), ShrubColor = new();
         public readonly Dictionary<(Kind, int), (List<Transform3D> Xf, List<Color> Tint)> Detail = new();
+        public readonly Dictionary<int, (List<Transform3D> Xf, List<Color> Tint)> Bush = new();
     }
 
     private readonly Dictionary<(int, int), Bucket> _buckets = new();
@@ -188,6 +189,14 @@ public sealed class Foliage
         b.Shrub.Add(new Transform3D(new Basis(Vector3.Up, R * Mathf.Tau).Scaled(new Vector3(width, h, width * (0.8f + R * 0.4f))), p + new Vector3(0, h * 0.35f, 0)));
         float g = R;
         b.ShrubColor.Add(new Color(0.17f + g * 0.08f, 0.24f + g * 0.07f, 0.11f + g * 0.03f));
+        if (_chunk <= 0) return;
+        // Leaf-card bush for Medium and up, same footprint, base on the ground.
+        int v = _rnd.Next(TreeModels.BushVariants);
+        if (!b.Bush.TryGetValue(v, out var list)) b.Bush[v] = list = (new List<Transform3D>(), new List<Color>());
+        list.Xf.Add(new Transform3D(new Basis(Vector3.Up, R * Mathf.Tau).Scaled(new Vector3(width, h * 1.3f, width * (0.8f + R * 0.4f))), p - new Vector3(0, 0.05f, 0)));
+        // Coastal scrub runs grey-green to olive.
+        float t = 0.85f + g * 0.35f;
+        list.Tint.Add(new Color(t * (1.0f + R * 0.25f), t, t * (0.8f + R * 0.2f)));
     }
 
     public sealed class Built
@@ -197,6 +206,8 @@ public sealed class Foliage
         public readonly List<MultiMeshInstance3D> TreesFar = new();
         /// <summary>Card trees with leaf textures for Medium and up (chunked builds only).</summary>
         public readonly List<MultiMeshInstance3D> TreesDetail = new();
+        /// <summary>Leaf-card bushes for Medium and up (chunked builds only).</summary>
+        public readonly List<MultiMeshInstance3D> ShrubsDetail = new();
     }
 
     /// <summary>Creates the MultiMesh nodes under <paramref name="parent"/>.</summary>
@@ -227,12 +238,15 @@ public sealed class Foliage
             if (_chunk <= 0) continue;
             foreach (var ((kind, variant), list) in b.Detail)
                 Add(built.TreesDetail, Make(TreeModels.Get(kind, variant), null, list.Xf, list.Tint, $"Trees{kind}{variant}" + tag));
+            foreach (var (variant, list) in b.Bush)
+                Add(built.ShrubsDetail, Make(TreeModels.GetBush(variant), null, list.Xf, list.Tint, $"Bushes{variant}" + tag));
             Add(built.TreesFar, Make(canopyFar, foliage, b.Canopy, b.CanopyColor, "CanopyFar" + tag));
             Add(built.TreesFar, Make(coneFar, conMat, b.Cone, b.ConeColor, "ConifersFar" + tag));
             Add(built.TreesFar, Make(trunkFar, bark, b.Trunk, null, "TrunksFar" + tag));
         }
         foreach (var mi in built.TreesFar) parent.AddChild(mi);
         foreach (var mi in built.TreesDetail) parent.AddChild(mi);
+        foreach (var mi in built.ShrubsDetail) parent.AddChild(mi);
         foreach (var mi in built.Trees) parent.AddChild(mi);
         foreach (var mi in built.Shrubs) parent.AddChild(mi);
         return built;

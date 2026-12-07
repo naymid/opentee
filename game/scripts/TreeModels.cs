@@ -11,10 +11,11 @@ namespace OpenTee.Game;
 /// </summary>
 public static class TreeModels
 {
-    public const int BroadleafVariants = 4, PineVariants = 3, FirVariants = 3, PalmVariants = 2;
+    public const int BroadleafVariants = 4, PineVariants = 3, FirVariants = 3, PalmVariants = 2, BushVariants = 4;
 
     private static readonly Dictionary<(Foliage.Kind, int), ArrayMesh> Cache = new();
-    private static ShaderMaterial? _leafMat, _needleMat;
+    private static readonly Dictionary<int, ArrayMesh> Bushes = new();
+    private static ShaderMaterial? _leafMat, _needleMat, _bushMat;
     private static StandardMaterial3D? _bark;
 
     public static int Variants(Foliage.Kind kind) => kind switch
@@ -42,7 +43,30 @@ public static class TreeModels
         return m;
     }
 
+    /// <summary>A bush 1 m across and 1 m tall with its base at the origin; instances scale it.</summary>
+    public static ArrayMesh GetBush(int variant)
+    {
+        if (Bushes.TryGetValue(variant, out var m)) return m;
+        var b = new Builder(new Random(7000 + variant));
+        b.Bush();
+        m = b.Commit(BushMat, Bark);
+        Bushes[variant] = m;
+        return m;
+    }
+
     private static ShaderMaterial LeafMat => _leafMat ??= Leaves("res://assets/foliage/leaves_broad.png");
+    // Coastal scrub is greyer and duller than tree leaves.
+    private static ShaderMaterial BushMat
+    {
+        get
+        {
+            if (_bushMat != null) return _bushMat;
+            _bushMat = Leaves("res://assets/foliage/leaves_broad.png");
+            _bushMat.SetShaderParameter("desaturate", 0.3f);
+            _bushMat.SetShaderParameter("gain", 0.6f);
+            return _bushMat;
+        }
+    }
     private static ShaderMaterial NeedleMat => _needleMat ??= Leaves("res://assets/foliage/needles.png");
 
     private static ShaderMaterial Leaves(string tex)
@@ -52,11 +76,18 @@ public static class TreeModels
         return m;
     }
 
+    // Bark: ambientCG Bark012 (CC0) re-coloured to a grey-brown pine bark, mapped triplanar in model space
+    // (models are 10 m tall, so one tile is about 1.4 m of trunk).
     private static StandardMaterial3D Bark => _bark ??= new StandardMaterial3D
     {
-        AlbedoColor = new Color(0.27f, 0.21f, 0.16f),
+        AlbedoTexture = GD.Load<Texture2D>("res://assets/textures/Bark012/bark_albedo.png"),
+        NormalEnabled = true,
+        NormalTexture = GD.Load<Texture2D>("res://assets/textures/Bark012/bark_normal.png"),
+        NormalScale = 1.4f,
+        Uv1Triplanar = true,
+        Uv1Scale = new Vector3(0.7f, 0.35f, 0.7f),
         Roughness = 0.95f,
-        VertexColorUseAsAlbedo = false,
+        TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic,
     };
 
     private sealed class Builder
@@ -98,6 +129,31 @@ public static class TreeModels
                 Vector3 p0 = a + d0 * ra, p1 = a + d1 * ra, q0 = b + d0 * rb, q1 = b + d1 * rb;
                 _wood.AddVertex(p0); _wood.AddVertex(q0); _wood.AddVertex(p1);
                 _wood.AddVertex(p1); _wood.AddVertex(q0); _wood.AddVertex(q1);
+            }
+        }
+
+        /// <summary>A trunk from the ground to <paramref name="top"/> in a few bent segments, flared at the root.</summary>
+        private void Trunk(Vector3 top, float r0, float r1, int sides = 10)
+        {
+            // Horizontal rings joined into one tube, so bends leave no cracks between segments.
+            int segs = 5;
+            var wobble = new Vector3(Range(-1, 1), 0, Range(-1, 1)) * 0.12f;
+            Vector3 Centre(float t) => new Vector3(top.X * t * t, top.Y * t, top.Z * t * t) + wobble * Mathf.Sin(t * Mathf.Pi);
+            float Radius(float t) => t <= 0 ? r0 * 1.45f : Mathf.Lerp(r0, r1, t) * (1f + 0.35f * Mathf.Exp(-t * 18f));
+            for (int i = 0; i < segs; i++)
+            {
+                float t0 = (float)i / segs, t1 = (float)(i + 1) / segs;
+                Vector3 c0 = Centre(t0), c1 = Centre(t1);
+                float ra = Radius(t0), rb = Radius(t1);
+                for (int k = 0; k < sides; k++)
+                {
+                    float a0 = Mathf.Tau * k / sides, a1 = Mathf.Tau * (k + 1) / sides;
+                    var d0 = new Vector3(Mathf.Cos(a0), 0, Mathf.Sin(a0));
+                    var d1 = new Vector3(Mathf.Cos(a1), 0, Mathf.Sin(a1));
+                    Vector3 p0 = c0 + d0 * ra, p1 = c0 + d1 * ra, q0 = c1 + d0 * rb, q1 = c1 + d1 * rb;
+                    _wood.AddVertex(p0); _wood.AddVertex(q0); _wood.AddVertex(p1);
+                    _wood.AddVertex(p1); _wood.AddVertex(q0); _wood.AddVertex(q1);
+                }
             }
         }
 
@@ -144,7 +200,7 @@ public static class TreeModels
             var lean = new Vector3(Range(-0.4f, 0.4f), 0, Range(-0.4f, 0.4f));
             float trunkTop = Range(3.6f, 4.6f);
             var top = new Vector3(0, trunkTop, 0) + lean;
-            Limb(Vector3.Zero, top, 0.32f, 0.2f, 8);
+            Trunk(top, 0.32f, 0.2f);
             var centre = new Vector3(lean.X, Range(6.2f, 6.8f), lean.Z);
             var radii = new Vector3(Range(2.8f, 3.6f), Range(2.6f, 3.1f), Range(2.8f, 3.6f));
             int branches = 4 + _r.Next(3);
@@ -180,7 +236,7 @@ public static class TreeModels
             float leanA = R * Mathf.Tau;
             var leanDir = new Vector3(Mathf.Cos(leanA), 0, Mathf.Sin(leanA));
             var fork = leanDir * Range(0.6f, 1.4f) + new Vector3(0, Range(4.5f, 5.5f), 0);
-            Limb(Vector3.Zero, fork, 0.34f, 0.2f, 8);
+            Trunk(fork, 0.34f, 0.2f);
             int clumps = 3 + _r.Next(3);
             var centre = fork + new Vector3(0, 2.2f, 0);
             for (int c = 0; c < clumps; c++)
@@ -205,13 +261,13 @@ public static class TreeModels
         public void Fir()
         {
             float h = 10f;
-            Limb(Vector3.Zero, new Vector3(0, h, 0), 0.26f, 0.04f, 7);
+            Trunk(new Vector3(0, h, 0), 0.26f, 0.04f, 8);
             var centre = new Vector3(0, h * 0.45f, 0);
             for (float y = 1.4f; y < h - 0.3f; y += Range(0.45f, 0.7f))
             {
                 float t = y / h;
                 float len = Mathf.Lerp(3.0f, 0.6f, t) * Range(0.85f, 1.1f);
-                int n = 5 + _r.Next(3);
+                int n = 8 + _r.Next(3);
                 float a0 = R * Mathf.Tau;
                 for (int i = 0; i < n; i++)
                 {
@@ -220,7 +276,34 @@ public static class TreeModels
                     var growth = (outward + new Vector3(0, Range(-0.35f, -0.05f), 0)).Normalized();
                     var face = (new Vector3(0, 1, 0) + outward * 0.4f).Normalized();
                     Card(new Vector3(0, y, 0) - growth * 0.15f, growth, face, len, NeedleCell(), new Vector2(0.5f, 1f), centre, Mathf.Lerp(0.7f, 1f, t));
+                    // A second, steeper card fills the gap under each branch so the tier reads solid.
+                    if (i % 2 == 0)
+                    {
+                        var g2 = (outward + new Vector3(0, -0.6f, 0)).Normalized();
+                        Card(new Vector3(0, y, 0), g2, (outward + Vector3.Up).Normalized(), len * 0.8f, NeedleCell(), new Vector2(0.5f, 1f), centre, Mathf.Lerp(0.6f, 0.9f, t));
+                    }
                 }
+            }
+        }
+
+        public void Bush()
+        {
+            // A low dome of leafy twig cards around a few stems.
+            var centre = new Vector3(Range(-0.05f, 0.05f), 0.42f, Range(-0.05f, 0.05f));
+            for (int i = 0; i < 3; i++)
+                Limb(new Vector3(Range(-0.1f, 0.1f), 0, Range(-0.1f, 0.1f)), centre + RandomDir() * 0.25f, 0.025f, 0.01f, 4);
+            int cards = 22;
+            for (int i = 0; i < cards; i++)
+            {
+                var d = RandomDir();
+                if (d.Y < -0.2f) d.Y = -0.2f + R * 0.3f;
+                float shell = i < 16 ? Range(0.6f, 0.95f) : Range(0.2f, 0.55f);
+                var p = centre + new Vector3(d.X * 0.5f, d.Y * 0.48f, d.Z * 0.5f) * shell;
+                var outward = (p - centre).Normalized();
+                var growth = (outward + new Vector3(0, 0.7f, 0) + RandomDir() * 0.4f).Normalized();
+                var face = (outward + RandomDir() * 0.6f).Normalized();
+                float size = Range(0.5f, 0.72f);
+                Card(p - growth * size * 0.45f, growth, face, size, BroadCell(), new Vector2(0.5f, 0.5f), centre, Mathf.Lerp(0.6f, 1f, Mathf.Clamp(p.Y / 0.8f, 0, 1)));
             }
         }
 

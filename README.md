@@ -104,8 +104,8 @@ Course keys: Space hit (putt with the keyboard when the putter is selected) · �
 S scorecard · N next hole · T auto club · R replay · Esc menu.
 
 On the Ryzen 5 3500U / Vega 8 at 1080p (`docs/benchmarks/2026-12-07-vega8-course/`), the course runs at
-**85.0 fps on Low** (95% of frames under 13.9 ms; Low renders courses at 85%) and 36.0 fps on Medium
-(Medium adds blade grass and leaf-card trees). Example Ultra renders are in `docs/renders/2026-12-07/`.
+**81.7 fps on Low** (95% of frames under 14.6 ms; Low renders courses at 85%) and 32.9 fps on Medium
+(Medium adds blade grass, leaf-card trees and bushes). Example Ultra renders are in `docs/renders/2026-12-07/`.
 A course loads in about 1.2 s.
 
 ```

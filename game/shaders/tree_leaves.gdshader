@@ -7,6 +7,8 @@ render_mode cull_disabled, diffuse_burley, depth_draw_opaque;
 uniform sampler2D leaves : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float sway = 1.0;
 uniform float cutoff = 0.42;
+uniform float desaturate = 0.0;
+uniform float gain = 1.0;
 
 varying vec3 vn;
 
@@ -20,9 +22,13 @@ void vertex() {
 
 void fragment() {
 	vec4 t = texture(leaves, UV);
-	ALBEDO = t.rgb * COLOR.rgb;
+	vec3 c = mix(t.rgb, vec3(dot(t.rgb, vec3(0.3, 0.5, 0.2))), desaturate) * gain;
+	ALBEDO = c * COLOR.rgb;
 	ALPHA = t.a;
 	ALPHA_SCISSOR_THRESHOLD = cutoff;
+	// Smooth cut-out edges where MSAA is on (alpha to coverage); harmless without it.
+	ALPHA_ANTIALIASING_EDGE = 0.3;
+	ALPHA_TEXTURE_COORDINATE = UV * vec2(textureSize(leaves, 0));
 	NORMAL = normalize(vn);
 	BACKLIGHT = ALBEDO * 0.6;
 	ROUGHNESS = 0.9;

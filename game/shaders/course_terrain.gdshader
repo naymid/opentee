@@ -29,12 +29,13 @@ uniform float skirt_depth = 2.0;
 uniform vec3 rough_tint : source_color = vec3(0.21, 0.35, 0.10);
 uniform vec3 fairway_tint : source_color = vec3(0.27, 0.48, 0.13);
 uniform vec3 green_tint : source_color = vec3(0.29, 0.55, 0.15);
-uniform vec3 sand_tint : source_color = vec3(0.80, 0.74, 0.60);
+uniform vec3 sand_tint : source_color = vec3(0.74, 0.66, 0.52);
 uniform vec3 path_tint : source_color = vec3(0.50, 0.48, 0.45);
 uniform float aerial_gain = 0.86;
 uniform float aerial_saturation = 1.45; // the photo is already lit and hazy; restore some colour after shading
 
 varying vec2 world_xz;
+varying float world_y;
 
 void vertex() {
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -42,6 +43,7 @@ void vertex() {
 	float h = texelFetch(height_tex, t, 0).r;
 	VERTEX.y = h - COLOR.r * skirt_depth;
 	world_xz = wp.xz;
+	world_y = h;
 }
 
 float stripes(vec2 p, float width) {
@@ -88,16 +90,33 @@ void fragment() {
 
 	vec3 dirt = texture(dirt_albedo, p * 0.25).rgb;
 	float sand = smoothstep(0.42, 0.58, sp.g + (v2 - 0.5) * 0.25);
-	vec3 sandc = sand_tint * (0.82 + 0.30 * dot(dirt, vec3(0.333)) * 2.0) * (0.95 + 0.1 * v1);
+	vec3 sandc = sand_tint * (0.6 + 1.15 * dot(dirt, vec3(0.333))) * (0.92 + 0.16 * v1);
 	col = mix(col, sandc, sand);
 
 	float path = smoothstep(0.42, 0.58, sp.b + (v2 - 0.5) * 0.12);
 	col = mix(col, path_tint * (0.85 + 0.25 * v2), path);
 
 	float aer = smoothstep(0.30, 0.70, sp.a);
-	vec3 photo = texture(aerial_tex, rel / aerial_size_m).rgb;
+	// Natural ground: the aerial photo gives the colour. Up close it is broken up with real ground texture
+	// (dry grass where the photo is green, soil where it is brown), and a small UV wobble stops its 0.6 m
+	// pixels from smearing into streaks.
+	vec2 wob = (vec2(v2, texture(variation, p * 0.043 + 0.71).r) - 0.5) * 1.6;
+	vec3 photo = texture(aerial_tex, (rel + wob) / aerial_size_m).rgb;
+	float veg = smoothstep(-0.01, 0.06, photo.g - 0.5 * (photo.r + photo.b));
 	photo = max(mix(vec3(dot(photo, vec3(0.2126, 0.7152, 0.0722))), photo, aerial_saturation), vec3(0.0)) * aerial_gain;
-	photo *= mix(1.0, 0.75 + glum * 0.9, near * 0.6);
+	float dl = dot(dirt, vec3(0.333));
+	float ground = mix(0.5 + dl * 1.45, 0.45 + glum * 1.65, veg);
+	photo *= mix(1.0, ground, near * 0.85 + mid * 0.1) * mix(1.0, 0.62 + glum2 * 1.15, mid * 0.5 * veg);
+	// Cliffs and steep banks: a top-down photo smears down a vertical face, so take only its broad colour
+	// there and add soil texture projected sideways, with faint horizontal strata.
+	float steep = smoothstep(0.35, 0.65, 1.0 - n.y);
+	vec2 side_uv = abs(n.x) > abs(n.z) ? vec2(p.y, world_y) : vec2(p.x, world_y);
+	float sdl = dot(texture(dirt_albedo, side_uv * 0.22).rgb, vec3(0.333));
+	vec3 broad = textureLod(aerial_tex, rel / aerial_size_m, 4.0).rgb;
+	broad = max(mix(vec3(dot(broad, vec3(0.2126, 0.7152, 0.0722))), broad, aerial_saturation), vec3(0.0)) * aerial_gain;
+	float strata = 0.9 + 0.1 * sin(world_y * 2.7 + v2 * 5.0);
+	vec3 cliff = broad * (0.45 + sdl * 1.6) * strata;
+	photo = mix(photo, cliff, steep);
 	col = mix(col, photo, aer);
 
 	ALBEDO = col;
