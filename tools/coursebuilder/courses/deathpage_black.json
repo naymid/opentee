@@ -1,0 +1,19 @@
+{
+  "id": "deathpage_black",
+  "name": "Deathpage Black",
+  "subtitle": "Big bunkers and hard climbs through oak woods",
+  "osm_course": {
+    "type": "way",
+    "id": 29468839
+  },
+  "utm_epsg": 32618,
+  "margin_m": 220,
+  "backdrop_km": 5.0,
+  "holes_where": {
+    "key": "golf:course:name",
+    "match": "^Black$"
+  },
+  "default_tree": "broadleaf",
+  "max_tee_behind_yd": 15,
+  "hole_overrides": {}
+}

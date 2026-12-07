@@ -1,0 +1,17 @@
+{
+  "id": "torrent_pines",
+  "name": "Torrent Pines",
+  "subtitle": "Clifftop links over the Pacific",
+  "osm_course": {
+    "type": "relation",
+    "id": 21909524
+  },
+  "utm_epsg": 32611,
+  "margin_m": 220,
+  "backdrop_km": 5.0,
+  "ocean": {
+    "side": "west",
+    "below_m": 1.0
+  },
+  "hole_overrides": {}
+}

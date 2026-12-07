@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/media/hero.gif" alt="A drive on hole 4 of Cormorant Bluffs: the tracer climbs over the 477-yard pin marker while carry and total count up" width="100%">
+  <img src="docs/media/hero.gif" alt="A drive on hole 4 of Torrent Pines: the tracer climbs over the 477-yard pin marker while carry and total count up" width="100%">
 </p>
 
 <p align="center">
@@ -60,7 +60,7 @@ so anyone can read how a shot is calculated, fix it, or add a course.
     </td>
     <td width="50%" valign="top">
       <h3>Course play</h3>
-      Stroke play from three tee sets, starting on any hole. Lies change the shot. Water drops, out of bounds,
+      Five 18-hole courses, stroke play from three tee sets, starting on any hole. Lies change the shot. Water drops, out of bounds,
       gimmes and pick-ups follow the rules. Putt with a launch monitor or the keyboard.
     </td>
   </tr>
@@ -90,11 +90,11 @@ so anyone can read how a shot is calculated, fix it, or add a course.
     <td align="center"><sub>At rest: 265 yd carry, 298 yd total</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/media/tee3.jpg" alt="The par-3 third hole of Cormorant Bluffs above the Pacific"></td>
+    <td width="50%"><img src="docs/media/tee3.jpg" alt="The par-3 third hole of Torrent Pines above the Pacific"></td>
     <td width="50%"><img src="docs/media/range.jpg" alt="Driving range with the shot simulator and session list open"></td>
   </tr>
   <tr>
-    <td align="center"><sub>Hole 3, Cormorant Bluffs</sub></td>
+    <td align="center"><sub>Hole 3, Torrent Pines</sub></td>
     <td align="center"><sub>Driving range with the shot simulator and session list</sub></td>
   </tr>
 </table>
@@ -140,13 +140,36 @@ turns it into a playable course from USGS lidar, OpenStreetMap and USGS aerial p
 paid data. You play it the same day, and if you submit it, it ships with the game for everyone with your name on it.
 
 <p align="center">
-  <img src="docs/courses/cormorant_bluffs/holes.png" alt="Top-down views of all 18 holes of Cormorant Bluffs, as the builder renders every course" width="88%">
+  <img src="docs/courses/torrent_pines/holes.png" alt="Top-down views of all 18 holes of Torrent Pines, as the builder renders every course" width="88%">
 </p>
 
 | Course | Built by | Holes | Par | Yards (back / middle / forward) |
 |---|---|---|---|---|
-| **Cormorant Bluffs**, a clifftop links over the Pacific | OpenTee | 18 | 72 | 7,898 / 7,296 / 6,473 |
+| **Torrent Pines**, clifftop links over the Pacific | OpenTee | 18 | 72 | 7,836 / 7,255 / 6,473 |
+| **Cobble Shore**, cliffside holes along a Pacific bay | OpenTee | 18 | 72 | 7,046 / 6,389 / 5,882 |
+| **Augustine National**, rolling pinewoods and a creek-crossed back nine | OpenTee | 18 | 72 | 7,515 / 7,028 / 6,960 |
+| **Jawgrass**, lagoons, waste bunkers and an island green | OpenTee | 18 | 72 | 7,127 / 6,170 / 5,419 |
+| **Deathpage Black**, big bunkers and hard climbs through oak woods | OpenTee | 18 | 71 | 7,443 / 6,910 / 6,605 |
 | **Yours?** [Build one →](docs/BUILD_A_COURSE.md) | | | | |
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/media/cobble7.jpg" alt="Cobble Shore hole 7, a short par 3 to a green on the edge of the bay"></td>
+    <td width="50%"><img src="docs/media/jawgrass17.jpg" alt="Jawgrass hole 17, a par 3 to an island green across a lagoon"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Cobble Shore, hole 7: 108 yd downhill to the edge of the bay</sub></td>
+    <td align="center"><sub>Jawgrass, hole 17: 135 yd to the island green</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/augustine12.jpg" alt="Augustine National hole 12, a par 3 over a creek to a shallow green under pines"></td>
+    <td width="50%"><img src="docs/media/deathpage4.jpg" alt="Deathpage Black hole 4, a par 5 climbing through oak woods to a wall of bunkers"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Augustine National, hole 12: over the creek to a shallow green</sub></td>
+    <td align="center"><sub>Deathpage Black, hole 4: 518 yd, uphill to a wall of bunkers</sub></td>
+  </tr>
+</table>
 
 ### Make one in an afternoon
 
@@ -167,7 +190,7 @@ and it joins **Community courses**. The full walkthrough, including how to fix a
 
 Press **Esc**, click **Open courses folder**, drop in the course's `.zip` and press **Refresh**.
 
-Courses ship under original names and aren't affiliated with any real club. The builder covers US courses for now
+Courses go by a play on the real name (never the real one) and aren't affiliated with any real club. The builder covers US courses for now
 (that's where the open 1 m lidar is); support for other countries' open lidar is a great first contribution.
 
 ## Graphics presets
@@ -184,7 +207,7 @@ On first launch the game measures your PC and picks a preset. You can change it 
 Run the benchmark on your own machine and the report lands in `%APPDATA%\Godot\app_userdata\OpenTee\benchmark\`:
 
 ```powershell
-Godot_v4.7.2-stable_mono_win64.exe --path game -- --course cormorant_bluffs --benchmark high
+Godot_v4.7.2-stable_mono_win64.exe --path game -- --course torrent_pines --benchmark high
 ```
 
 ## Getting started
@@ -239,7 +262,8 @@ docs/                    benchmarks, course reports, media
 - [x] Driving range, replay and graphics presets
 - [x] First full course, end to end
 - [x] Build your own course and install shared ones from a zip
-- [ ] Four more courses, plus everything the community builds
+- [x] Five courses: Torrent Pines, Cobble Shore, Augustine National, Jawgrass, Deathpage Black
+- [ ] Everything the community builds
 - [ ] Nine-hole courses, and courses outside the US from other countries' open lidar
 - [ ] Match play, Stableford, skins, scramble and best ball for up to four players
 - [ ] Hole flyovers and putting polish

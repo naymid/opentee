@@ -1,0 +1,17 @@
+{
+  "id": "augustine_national",
+  "name": "Augustine National",
+  "subtitle": "Rolling pinewoods and a creek-crossed back nine",
+  "osm_course": {
+    "type": "way",
+    "id": 871993734
+  },
+  "utm_epsg": 32617,
+  "margin_m": 220,
+  "backdrop_km": 5.0,
+  "holes_where": {
+    "key": "golf:course:name",
+    "exclude": "Par 3"
+  },
+  "hole_overrides": {}
+}
