@@ -475,6 +475,13 @@ public partial class Main : Node3D
             _carryShown = true;
             _hud.ShowCarry(_current);
         }
+        // Carry and total count up with the ball: horizontal distance from where it started.
+        if (_current != null && _ball.Playing && _ball.Shot == _current.Result)
+        {
+            Vector3 s = _ball.StartPoint, p = _ball.BallPosition;
+            double dist = new Vector2(p.X - s.X, p.Z - s.Z).Length();
+            _hud.ShowLive(dist, p.Y - s.Y, _carryShown);
+        }
 
         _connRefresh -= delta;
         if (_connRefresh <= 0) { _connRefresh = 1.0; RefreshConnections(); }

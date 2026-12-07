@@ -7,8 +7,9 @@ using OpenTee.Input;
 namespace OpenTee.Game;
 
 /// <summary>
-/// All on-screen UI, built in code: top bar (club, connections, fps), the shot numbers bar, the session
-/// shot list, the shot simulator and the settings panel.
+/// All on-screen UI, built in code. Broadcast-style layout: header and status across the top, launch numbers
+/// stacked on the left, the result strip along the bottom, the session list on the right (range), plus the
+/// shot simulator and the settings panel.
 /// </summary>
 public partial class Hud : CanvasLayer
 {
@@ -26,14 +27,20 @@ public partial class Hud : CanvasLayer
     public UnitFormat Units { get; set; } = new();
     public bool SettingsOpen => _settings.Visible;
 
-    private static readonly Color Accent = new(0.36f, 0.85f, 0.52f);
-    private static readonly Color Muted = new(0.70f, 0.76f, 0.73f);
+    // One warm accent on near-black, white numbers, grey labels: the look of a TV golf graphic.
+    private static readonly Color Accent = new(1.0f, 0.77f, 0.18f);
+    private static readonly Color Muted = new(0.62f, 0.64f, 0.66f);
+    private static readonly Color Ink = new(0.055f, 0.06f, 0.065f, 0.93f);
+    private static readonly Color Ink2 = new(0.13f, 0.14f, 0.15f, 0.93f);
+    private static readonly Color Rule = new(1, 1, 1, 0.09f);
+    private static readonly Color InkText = new(0.06f, 0.06f, 0.06f);
     private Theme _theme = null!;
-    private Font _bold = null!;
+    private Font _bold = null!, _num = null!, _caps = null!;
 
     private OptionButton _club = null!;
-    private Label _fps = null!, _toast = null!, _source = null!, _avg = null!, _camLabel = null!;
-    private HBoxContainer _chips = null!;
+    private Label _fps = null!, _toast = null!, _source = null!, _avg = null!;
+    private PanelContainer _toastPanel = null!;
+    private VBoxContainer _chips = null!, _topLeft = null!;
     private readonly Dictionary<string, (Label value, Label unit)> _tiles = new();
     private Control _clubGroup = null!;
     private ItemList _list = null!;
@@ -44,7 +51,9 @@ public partial class Hud : CanvasLayer
     private HSlider _scale = null!;
     private Label _scaleLabel = null!, _adapter = null!;
     private CheckBox _e6 = null!, _net = null!, _showFps = null!, _imperial = null!;
-    private double _toastTime;
+    private double _toastTime, _hintTime = 12, _liveApex;
+    private CameraMode? _camMode;
+    private Label? _connList;
     private readonly RandomNumberGenerator _rng = new();
 
     public override void _Ready()
@@ -57,33 +66,32 @@ public partial class Hud : CanvasLayer
         AddChild(root);
 
         BuildTopBar(root);
-        BuildDataBar(root);
+        BuildLaunchStack(root);
+        BuildResultStrip(root);
         BuildShotList(root);
         BuildSimulator(root);
         BuildSettings(root);
         BuildToast(root);
         BuildHints(root);
+        Clear();
     }
 
     // ---------------------------------------------------------------- theme
 
     private void BuildTheme()
     {
-        var regular = new SystemFont { FontNames = new[] { "Segoe UI Variable Text", "Segoe UI", "Inter", "Helvetica", "Arial" }, Antialiasing = TextServer.FontAntialiasing.Lcd };
-        _bold = new SystemFont { FontNames = new[] { "Segoe UI Variable Display", "Segoe UI", "Inter", "Helvetica", "Arial" }, FontWeight = 650 };
-        _theme = new Theme { DefaultFont = regular, DefaultFontSize = 18 };
-        var panel = new StyleBoxFlat
-        {
-            BgColor = new Color(0.04f, 0.07f, 0.06f, 0.80f),
-            CornerRadiusTopLeft = 12, CornerRadiusTopRight = 12, CornerRadiusBottomLeft = 12, CornerRadiusBottomRight = 12,
-            ContentMarginLeft = 16, ContentMarginRight = 16, ContentMarginTop = 12, ContentMarginBottom = 12,
-            BorderColor = new Color(1, 1, 1, 0.06f), BorderWidthBottom = 1, BorderWidthTop = 1, BorderWidthLeft = 1, BorderWidthRight = 1,
-        };
-        _theme.SetStylebox("panel", "PanelContainer", panel);
-        _theme.SetColor("font_color", "Label", new Color(0.95f, 0.97f, 0.96f));
-        var btn = new StyleBoxFlat { BgColor = new Color(1, 1, 1, 0.07f), CornerRadiusTopLeft = 8, CornerRadiusTopRight = 8, CornerRadiusBottomLeft = 8, CornerRadiusBottomRight = 8, ContentMarginLeft = 12, ContentMarginRight = 12, ContentMarginTop = 6, ContentMarginBottom = 6 };
-        var btnHover = (StyleBoxFlat)btn.Duplicate(); btnHover.BgColor = new Color(1, 1, 1, 0.14f);
-        var btnPressed = (StyleBoxFlat)btn.Duplicate(); btnPressed.BgColor = new Color(Accent, 0.45f);
+        // Bahnschrift ships with Windows 10 and 11; its condensed cut gives tight, even-width numbers.
+        string[] family = { "Bahnschrift", "Segoe UI", "Arial" };
+        var regular = new SystemFont { FontNames = family, Antialiasing = TextServer.FontAntialiasing.Gray };
+        _bold = new SystemFont { FontNames = family, FontWeight = 600 };
+        _num = new SystemFont { FontNames = family, FontWeight = 600, FontStretch = 75 };
+        _caps = new FontVariation { BaseFont = new SystemFont { FontNames = family, FontWeight = 500 }, SpacingGlyph = 2 };
+        _theme = new Theme { DefaultFont = regular, DefaultFontSize = 17 };
+        _theme.SetStylebox("panel", "PanelContainer", Box(Ink, 14, 10));
+        _theme.SetColor("font_color", "Label", new Color(0.96f, 0.96f, 0.95f));
+        var btn = Box(new Color(1, 1, 1, 0.07f), 12, 6);
+        var btnHover = Box(new Color(1, 1, 1, 0.14f), 12, 6);
+        var btnPressed = Box(new Color(Accent, 0.9f), 12, 6);
         foreach (var type in new[] { "Button", "OptionButton", "CheckBox" })
         {
             _theme.SetStylebox("normal", type, btn);
@@ -91,23 +99,50 @@ public partial class Hud : CanvasLayer
             _theme.SetStylebox("pressed", type, btnPressed);
             _theme.SetStylebox("hover_pressed", type, btnPressed);
             _theme.SetStylebox("focus", type, new StyleBoxEmpty());
+            _theme.SetColor("font_pressed_color", type, InkText);
+            _theme.SetColor("font_hover_pressed_color", type, InkText);
         }
-        var list = new StyleBoxFlat { BgColor = new Color(0, 0, 0, 0) };
-        _theme.SetStylebox("panel", "ItemList", list);
+        _theme.SetStylebox("panel", "ItemList", new StyleBoxFlat { BgColor = new Color(0, 0, 0, 0) });
         _theme.SetStylebox("focus", "ItemList", new StyleBoxEmpty());
-        var sel = new StyleBoxFlat { BgColor = new Color(Accent, 0.25f), CornerRadiusTopLeft = 6, CornerRadiusTopRight = 6, CornerRadiusBottomLeft = 6, CornerRadiusBottomRight = 6 };
+        var sel = Box(new Color(Accent, 0.22f), 0, 0);
         _theme.SetStylebox("selected", "ItemList", sel);
         _theme.SetStylebox("selected_focus", "ItemList", sel);
-        _theme.SetStylebox("hovered", "ItemList", new StyleBoxFlat { BgColor = new Color(1, 1, 1, 0.06f), CornerRadiusTopLeft = 6, CornerRadiusTopRight = 6, CornerRadiusBottomLeft = 6, CornerRadiusBottomRight = 6 });
-        _theme.SetConstant("v_separation", "ItemList", 6);
+        _theme.SetStylebox("hovered", "ItemList", Box(new Color(1, 1, 1, 0.06f), 0, 0));
+        _theme.SetConstant("v_separation", "ItemList", 4);
+        _theme.SetStylebox("separator", "HSeparator", new StyleBoxLine { Color = Rule, Thickness = 1 });
+        _theme.SetStylebox("separator", "VSeparator", new StyleBoxLine { Color = Rule, Thickness = 1, Vertical = true });
     }
 
-    private Label L(string text, int size = 18, Color? color = null, bool bold = false)
+    /// <summary>Flat box with almost square corners.</summary>
+    private static StyleBoxFlat Box(Color bg, int mx, int my) => new()
+    {
+        BgColor = bg,
+        CornerRadiusTopLeft = 2, CornerRadiusTopRight = 2, CornerRadiusBottomLeft = 2, CornerRadiusBottomRight = 2,
+        ContentMarginLeft = mx, ContentMarginRight = mx, ContentMarginTop = my, ContentMarginBottom = my,
+    };
+
+    private Label L(string text, int size = 17, Color? color = null, bool bold = false)
     {
         var l = new Label { Text = text };
         l.AddThemeFontSizeOverride("font_size", size);
         if (color.HasValue) l.AddThemeColorOverride("font_color", color.Value);
         if (bold) l.AddThemeFontOverride("font", _bold);
+        return l;
+    }
+
+    /// <summary>Small letter-spaced capitals for captions.</summary>
+    private Label Cap(string text, int size = 12, Color? color = null)
+    {
+        var l = L(text.ToUpperInvariant(), size, color ?? Muted);
+        l.AddThemeFontOverride("font", _caps);
+        return l;
+    }
+
+    /// <summary>Condensed figures for numbers.</summary>
+    private Label Num(string text, int size, Color? color = null)
+    {
+        var l = L(text, size, color ?? Colors.White);
+        l.AddThemeFontOverride("font", _num);
         return l;
     }
 
@@ -124,43 +159,57 @@ public partial class Hud : CanvasLayer
 
     private static PanelContainer Panel() => new() { MouseFilter = Control.MouseFilterEnum.Stop };
 
+    private static PanelContainer Panel(StyleBox style)
+    {
+        var p = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        p.AddThemeStyleboxOverride("panel", style);
+        return p;
+    }
+
+    private static ColorRect HRule() => new() { Color = Rule, CustomMinimumSize = new Vector2(0, 1), MouseFilter = Control.MouseFilterEnum.Ignore };
+
     // ---------------------------------------------------------------- top bar
 
     private void BuildTopBar(Control root)
     {
-        var left = Panel();
-        Pin(left, 0, 0, new Vector2(24, 20), Control.GrowDirection.End, Control.GrowDirection.End);
-        root.AddChild(left);
-        var h = new HBoxContainer();
-        h.AddThemeConstantOverride("separation", 18);
-        left.AddChild(h);
-        var brand = new HBoxContainer();
-        brand.AddThemeConstantOverride("separation", 0);
-        brand.AddChild(L("Open", 26, Colors.White, true));
-        brand.AddChild(L("Tee", 26, Accent, true));
-        h.AddChild(brand);
-        var sep = new VSeparator(); h.AddChild(sep);
-        _modeLabel = L("Driving Range", 20, Muted);
-        h.AddChild(_modeLabel);
+        _topLeft = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        _topLeft.AddThemeConstantOverride("separation", 6);
+        Pin(_topLeft, 0, 0, new Vector2(28, 24), Control.GrowDirection.End, Control.GrowDirection.End);
+        root.AddChild(_topLeft);
+
+        var head = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        head.AddThemeConstantOverride("separation", 6);
+        _topLeft.AddChild(head);
+        var title = Panel(new StyleBoxFlat
+        {
+            BgColor = Ink, BorderColor = Accent, BorderWidthLeft = 4,
+            ContentMarginLeft = 12, ContentMarginRight = 14, ContentMarginTop = 5, ContentMarginBottom = 5,
+        });
+        _modeLabel = Cap("Driving range", 13, Colors.White);
+        _modeLabel.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        title.AddChild(_modeLabel);
+        head.AddChild(title);
         _club = new OptionButton { FocusMode = Control.FocusModeEnum.None };
-        _club.AddThemeFontSizeOverride("font_size", 20);
+        _club.AddThemeFontSizeOverride("font_size", 17);
+        _club.AddThemeStyleboxOverride("normal", Box(Ink, 12, 5));
         foreach (var c in Clubs.All) _club.AddItem(c.Name);
         _club.ItemSelected += i => ClubChanged?.Invoke(Clubs.All[(int)i].Code);
-        h.AddChild(_club);
-        _camLabel = L("Camera: Auto", 16, Muted);
-        h.AddChild(_camLabel);
+        head.AddChild(_club);
 
         var right = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        Pin(right, 1, 0, new Vector2(-24, 20), Control.GrowDirection.Begin, Control.GrowDirection.End);
-        right.Alignment = BoxContainer.AlignmentMode.End;
+        right.AddThemeConstantOverride("separation", 4);
+        Pin(right, 1, 0, new Vector2(-28, 24), Control.GrowDirection.Begin, Control.GrowDirection.End);
         root.AddChild(right);
-        var chipPanel = Panel();
+        var chipPanel = Panel(Box(Ink, 12, 7));
+        chipPanel.SizeFlagsHorizontal = Control.SizeFlags.ShrinkEnd;
         right.AddChild(chipPanel);
-        _chips = new HBoxContainer();
-        _chips.AddThemeConstantOverride("separation", 16);
+        _chips = new VBoxContainer();
+        _chips.AddThemeConstantOverride("separation", 3);
         chipPanel.AddChild(_chips);
-        _fps = L("", 16, Muted);
+        _fps = L("", 13, Muted);
         _fps.HorizontalAlignment = HorizontalAlignment.Right;
+        _fps.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.6f));
+        _fps.AddThemeConstantOverride("outline_size", 4);
         right.AddChild(_fps);
     }
 
@@ -172,78 +221,154 @@ public partial class Hud : CanvasLayer
         if (_simSpeed != null) LoadSimPreset(c);
     }
 
-    public void SetCameraMode(CameraMode m) => _camLabel.Text = $"Camera: {m}";
+    /// <summary>The camera name only flashes up when it changes; it doesn't need a permanent spot.</summary>
+    public void SetCameraMode(CameraMode m)
+    {
+        if (_camMode.HasValue && _camMode != m) Toast($"Camera: {m}", 1.4);
+        _camMode = m;
+    }
 
-    /// <summary>One chip per input: green dot when a device is connected, grey when only listening.</summary>
+    /// <summary>
+    /// Connected launch monitors, one line each with a gold square. With none connected, one quiet line says so;
+    /// the listening ports are in Settings.
+    /// </summary>
     public void SetConnections(IEnumerable<(string name, string detail, bool connected, bool enabled)> items)
     {
         foreach (var c in _chips.GetChildren()) c.QueueFree();
-        foreach (var (name, detail, connected, enabled) in items)
+        var all = items.ToList();
+        if (_connList != null) _connList.Text = string.Join('\n', all.Select(i => $"{i.name}: {i.detail}"));
+        var shown = all.Where(i => i.connected && i.enabled).ToList();
+        if (shown.Count == 0) shown.Add(("No launch monitor", "Tab: shot simulator", false, true));
+        foreach (var (name, detail, connected, enabled) in shown)
         {
-            var box = new HBoxContainer();
-            box.AddThemeConstantOverride("separation", 6);
-            var dot = L("●", 16, !enabled ? new Color(0.4f, 0.4f, 0.4f) : connected ? Accent : new Color(0.95f, 0.75f, 0.25f));
-            box.AddChild(dot);
-            var v = new VBoxContainer();
-            v.AddThemeConstantOverride("separation", -4);
-            v.AddChild(L(name, 15, Colors.White, true));
-            v.AddChild(L(detail, 13, Muted));
-            box.AddChild(v);
-            _chips.AddChild(box);
+            var row = new HBoxContainer();
+            row.AddThemeConstantOverride("separation", 8);
+            var sq = new ColorRect
+            {
+                Color = !enabled ? new Color(1, 1, 1, 0.18f) : connected ? Accent : new Color(1, 1, 1, 0.45f),
+                CustomMinimumSize = new Vector2(7, 7), SizeFlagsVertical = Control.SizeFlags.ShrinkCenter,
+            };
+            row.AddChild(sq);
+            row.AddChild(L(name, 14, connected ? Colors.White : new Color(1, 1, 1, 0.8f), connected));
+            row.AddChild(L(detail, 13, Muted));
+            _chips.AddChild(row);
         }
     }
 
     public void SetFps(string text) => _fps.Text = text;
 
-    // ---------------------------------------------------------------- data bar
+    // ---------------------------------------------------------------- launch numbers (left)
 
-    private void BuildDataBar(Control root)
+    private void BuildLaunchStack(Control root)
     {
-        var bar = Panel();
-        Pin(bar, 0.5f, 1, new Vector2(0, -24), Control.GrowDirection.Both, Control.GrowDirection.Begin);
-        root.AddChild(bar);
+        var p = Panel(Box(Ink, 0, 0));
+        p.MouseFilter = Control.MouseFilterEnum.Stop;
+        _launchPanel = p;
+        Pin(p, 0, 0.5f, new Vector2(28, 10), Control.GrowDirection.End, Control.GrowDirection.Both);
+        p.CustomMinimumSize = new Vector2(236, 0);
+        root.AddChild(p);
         var v = new VBoxContainer();
-        v.AddThemeConstantOverride("separation", 6);
-        bar.AddChild(v);
-        var h = new HBoxContainer();
-        h.AddThemeConstantOverride("separation", 4);
-        v.AddChild(h);
+        v.AddThemeConstantOverride("separation", 0);
+        p.AddChild(v);
 
-        h.AddChild(Group(new[] { ("Ball speed", "speed"), ("Launch", "vla"), ("Direction", "hla"), ("Spin", "spin"), ("Spin axis", "axis") }));
-        h.AddChild(new VSeparator());
-        h.AddChild(Group(new[] { ("Carry", "carry"), ("Total", "total"), ("Offline", "side"), ("Apex", "apex"), ("Descent", "descent") }, highlight: "carry"));
-        _clubGroup = new HBoxContainer();
-        ((HBoxContainer)_clubGroup).AddThemeConstantOverride("separation", 4);
-        _clubGroup.AddChild(new VSeparator());
-        _clubGroup.AddChild(Group(new[] { ("Club speed", "cspeed"), ("Smash", "smash"), ("Path", "path"), ("Face", "face"), ("Attack", "aoa") }));
-        _clubGroup.Visible = false;
-        h.AddChild(_clubGroup);
+        v.AddChild(SectionHead("Launch"));
+        foreach (var (cap, key) in new[] { ("Ball speed", "speed"), ("Launch", "vla"), ("Direction", "hla"), ("Spin", "spin"), ("Spin axis", "axis") })
+            v.AddChild(Row(cap, key));
 
-        _source = L("Waiting for a shot. Press Space to hit one from the shot simulator.", 15, Muted);
-        _source.HorizontalAlignment = HorizontalAlignment.Center;
-        v.AddChild(_source);
-        Clear();
+        var club = new VBoxContainer();
+        club.AddThemeConstantOverride("separation", 0);
+        club.AddChild(SectionHead("Club"));
+        foreach (var (cap, key) in new[] { ("Club speed", "cspeed"), ("Smash", "smash"), ("Path", "path"), ("Face", "face"), ("Attack", "aoa") })
+            club.AddChild(Row(cap, key));
+        club.Visible = false;
+        _clubGroup = club;
+        v.AddChild(club);
+
+        var foot = Panel(Box(new Color(0, 0, 0, 0), 14, 8));
+        _source = L("Waiting for a shot", 12, Muted);
+        _source.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        _source.CustomMinimumSize = new Vector2(208, 0);
+        foot.AddChild(_source);
+        v.AddChild(foot);
     }
 
-    private Control Group((string caption, string key)[] tiles, string? highlight = null)
+    private Control SectionHead(string text)
     {
+        var p = Panel(Box(Ink2, 14, 5));
         var h = new HBoxContainer();
-        h.AddThemeConstantOverride("separation", 4);
-        foreach (var (caption, key) in tiles)
+        h.AddThemeConstantOverride("separation", 8);
+        h.AddChild(new ColorRect { Color = Accent, CustomMinimumSize = new Vector2(3, 0) });
+        h.AddChild(Cap(text, 12, Colors.White));
+        p.AddChild(h);
+        return p;
+    }
+
+    /// <summary>Caption on the left, number and unit right-aligned, a hairline under each row.</summary>
+    private Control Row(string caption, string key)
+    {
+        var box = new VBoxContainer();
+        box.AddThemeConstantOverride("separation", 0);
+        var pad = Panel(Box(new Color(0, 0, 0, 0), 14, 3));
+        var h = new HBoxContainer();
+        h.AddThemeConstantOverride("separation", 5);
+        var cap = Cap(caption, 12);
+        cap.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        cap.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        h.AddChild(cap);
+        var val = Num("–", 27);
+        val.HorizontalAlignment = HorizontalAlignment.Right;
+        h.AddChild(val);
+        var unit = L("", 12, Muted);
+        unit.CustomMinimumSize = new Vector2(30, 0);
+        unit.SizeFlagsVertical = Control.SizeFlags.ShrinkEnd;
+        unit.AddThemeConstantOverride("line_spacing", 0);
+        h.AddChild(unit);
+        pad.AddChild(h);
+        box.AddChild(pad);
+        box.AddChild(HRule());
+        _tiles[key] = (val, unit);
+        return box;
+    }
+
+    private PanelContainer _launchPanel = null!;
+
+    // ---------------------------------------------------------------- result strip (bottom)
+
+    private void BuildResultStrip(Control root)
+    {
+        var bar = Panel(Box(Ink, 0, 0));
+        bar.MouseFilter = Control.MouseFilterEnum.Stop;
+        Pin(bar, 0.5f, 1, new Vector2(0, -28), Control.GrowDirection.Both, Control.GrowDirection.Begin);
+        root.AddChild(bar);
+        var h = new HBoxContainer();
+        h.AddThemeConstantOverride("separation", 0);
+        bar.AddChild(h);
+        bool first = true;
+        foreach (var (cap, key) in new[] { ("Carry", "carry"), ("Total", "total"), ("Offline", "side"), ("Apex", "apex"), ("Descent", "descent") })
         {
-            var t = new VBoxContainer { CustomMinimumSize = new Vector2(106, 0) };
-            t.AddThemeConstantOverride("separation", -2);
-            var cap = L(caption.ToUpperInvariant(), 13, Muted);
-            cap.HorizontalAlignment = HorizontalAlignment.Center;
-            var val = L("–", 34, key == highlight ? Accent : Colors.White, true);
-            val.HorizontalAlignment = HorizontalAlignment.Center;
-            var unit = L("", 13, Muted);
-            unit.HorizontalAlignment = HorizontalAlignment.Center;
-            t.AddChild(cap); t.AddChild(val); t.AddChild(unit);
-            h.AddChild(t);
+            if (!first) h.AddChild(new ColorRect { Color = Rule, CustomMinimumSize = new Vector2(1, 0) });
+            first = false;
+            bool hero = key is "carry" or "total";
+            var col = new VBoxContainer { CustomMinimumSize = new Vector2(hero ? 172 : 138, 0) };
+            col.AddThemeConstantOverride("separation", 0);
+            col.AddChild(new ColorRect { Color = key == "carry" ? Accent : new Color(0, 0, 0, 0), CustomMinimumSize = new Vector2(0, 3) });
+            var pad = Panel(Box(new Color(0, 0, 0, 0), 18, 6));
+            var v = new VBoxContainer();
+            v.AddThemeConstantOverride("separation", 0);
+            v.AddChild(Cap(cap, 12, key == "carry" ? Accent : Muted));
+            var line = new HBoxContainer();
+            line.AddThemeConstantOverride("separation", 5);
+            var val = Num("–", hero ? 50 : 40);
+            var unit = L("", 14, Muted);
+            unit.SizeFlagsVertical = Control.SizeFlags.ShrinkEnd;
+            line.AddChild(val);
+            line.AddChild(unit);
+            v.AddChild(line);
+            pad.AddChild(v);
+            col.AddChild(pad);
+            h.AddChild(col);
             _tiles[key] = (val, unit);
         }
-        return h;
     }
 
     private void Tile(string key, string value, string unit)
@@ -258,15 +383,20 @@ public partial class Hud : CanvasLayer
         foreach (var (v, u) in _tiles.Values) { v.Text = "–"; u.Text = ""; }
     }
 
-    /// <summary>Launch numbers appear the moment a shot arrives; results fill in as the ball lands and stops.</summary>
+    /// <summary>Launch numbers appear the moment a shot arrives; results count up while the ball flies and rolls.</summary>
     public void ShowLaunch(ShotData d)
     {
         Tile("speed", Units.Speed(d.BallSpeedMps), Units.SpeedUnit);
-        Tile("vla", UnitFormat.Angle(d.VerticalLaunchDeg), "deg up");
-        Tile("hla", UnitFormat.Angle(d.HorizontalLaunchDeg, true), "deg");
-        Tile("spin", $"{d.TotalSpinRpm:0}", d.SpinMeasured == false ? "rpm (est.)" : "rpm");
-        Tile("axis", UnitFormat.Angle(d.SpinAxisDeg, true), d.SpinAxisDeg > 0.5 ? "deg (fade)" : d.SpinAxisDeg < -0.5 ? "deg (draw)" : "deg");
-        foreach (var k in new[] { "carry", "total", "side", "apex", "descent" }) Tile(k, "…", "");
+        Tile("vla", UnitFormat.Angle(d.VerticalLaunchDeg) + "°", "");
+        Tile("hla", Deg(UnitFormat.Angle(d.HorizontalLaunchDeg, true)), "");
+        Tile("spin", $"{d.TotalSpinRpm:0}", d.SpinMeasured == false ? "rpm*" : "rpm");
+        Tile("axis", Deg(UnitFormat.Angle(d.SpinAxisDeg, true)), "");
+        Tile("carry", Units.Dist(0), Units.DistUnit);
+        Tile("total", Units.Dist(0), Units.DistUnit);
+        Tile("apex", Units.Height(0), Units.HeightUnit);
+        Tile("side", "–", "");
+        Tile("descent", "–", "");
+        _liveApex = 0;
 
         bool club = d.ClubSpeedMps.HasValue || d.ClubPathDeg.HasValue || d.FaceToTargetDeg.HasValue;
         _clubGroup.Visible = club;
@@ -274,9 +404,9 @@ public partial class Hud : CanvasLayer
         {
             Tile("cspeed", d.ClubSpeedMps.HasValue ? Units.Speed(d.ClubSpeedMps.Value) : "–", d.ClubSpeedMps.HasValue ? Units.SpeedUnit : "");
             Tile("smash", d.ClubSpeedMps is > 0 ? $"{d.BallSpeedMps / d.ClubSpeedMps.Value:0.00}" : "–", "");
-            Tile("path", d.ClubPathDeg.HasValue ? UnitFormat.Angle(d.ClubPathDeg.Value, true) : "–", d.ClubPathDeg.HasValue ? "deg" : "");
-            Tile("face", d.FaceToTargetDeg.HasValue ? UnitFormat.Angle(d.FaceToTargetDeg.Value, true) : "–", d.FaceToTargetDeg.HasValue ? "deg" : "");
-            Tile("aoa", d.AttackAngleDeg.HasValue ? UnitFormat.Angle(d.AttackAngleDeg.Value) : "–", d.AttackAngleDeg.HasValue ? "deg" : "");
+            Tile("path", d.ClubPathDeg.HasValue ? Deg(UnitFormat.Angle(d.ClubPathDeg.Value, true)) : "–", "");
+            Tile("face", d.FaceToTargetDeg.HasValue ? Deg(UnitFormat.Angle(d.FaceToTargetDeg.Value, true)) : "–", "");
+            Tile("aoa", d.AttackAngleDeg.HasValue ? UnitFormat.Angle(d.AttackAngleDeg.Value) + "°" : "–", "");
         }
         string src = d.Source switch
         {
@@ -288,9 +418,27 @@ public partial class Hud : CanvasLayer
             _ => d.Source.ToString(),
         };
         string device = string.IsNullOrWhiteSpace(d.DeviceId) ? "" : $" · {d.DeviceId}";
-        string spin = d.SpinMeasured switch { true => " · spin measured", false => " · spin estimated by the device", _ => "" };
+        string spin = d.SpinMeasured switch { true => " · spin measured", false => " · *spin estimated by the device", _ => "" };
         string devCarry = d.DeviceCarryM.HasValue ? $" · device carry {Units.Dist(d.DeviceCarryM.Value)} {Units.DistUnit}" : "";
         _source.Text = $"{src}{device}{spin}{devCarry}";
+    }
+
+    /// <summary>"4.0 R" → "4.0° R".</summary>
+    private static string Deg(string a) => a.Contains(' ') ? a.Replace(" ", "° ") : a + "°";
+
+    /// <summary>
+    /// Called every frame while the ball moves: <paramref name="distM"/> is how far it is from where it started.
+    /// Carry and apex follow it until it lands; total keeps going through the roll.
+    /// </summary>
+    public void ShowLive(double distM, double heightM, bool landed)
+    {
+        if (!landed)
+        {
+            Tile("carry", Units.Dist(distM), Units.DistUnit);
+            _liveApex = Math.Max(_liveApex, heightM);
+            Tile("apex", Units.Height(_liveApex), Units.HeightUnit);
+        }
+        Tile("total", Units.Dist(distM), Units.DistUnit);
     }
 
     public void ShowCarry(ShotRecord r)
@@ -298,8 +446,8 @@ public partial class Hud : CanvasLayer
         var s = r.Result;
         Tile("carry", Units.Dist(s.Carry), Units.DistUnit);
         Tile("apex", Units.Height(s.Apex), Units.HeightUnit);
-        Tile("descent", $"{s.LandingAngleDeg:0}", "deg");
-        Tile("side", Units.Side(s.CarrySide), Units.DistUnit + " carry");
+        Tile("descent", $"{s.LandingAngleDeg:0}°", "");
+        Tile("side", Units.Side(s.CarrySide), "");
     }
 
     public void ShowResult(ShotRecord r)
@@ -307,7 +455,7 @@ public partial class Hud : CanvasLayer
         ShowCarry(r);
         var s = r.Result;
         Tile("total", Units.Dist(s.Total), Units.DistUnit);
-        Tile("side", Units.Side(s.TotalSide), Units.DistUnit);
+        Tile("side", Units.Side(s.TotalSide), "");
     }
 
     // ---------------------------------------------------------------- shot list
@@ -316,30 +464,31 @@ public partial class Hud : CanvasLayer
     {
         var p = Panel();
         _shotPanel = p;
-        Pin(p, 1, 0.5f, new Vector2(-24, -60), Control.GrowDirection.Begin, Control.GrowDirection.Both);
+        Pin(p, 1, 0.5f, new Vector2(-28, -40), Control.GrowDirection.Begin, Control.GrowDirection.Both);
         p.CustomMinimumSize = new Vector2(330, 0);
         root.AddChild(p);
         var v = new VBoxContainer();
         v.AddThemeConstantOverride("separation", 8);
         p.AddChild(v);
         var head = new HBoxContainer();
-        head.AddChild(L("Session", 20, Colors.White, true));
+        head.AddChild(Cap("Session", 13, Colors.White));
         var spacer = new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
         head.AddChild(spacer);
         var clear = new Button { Text = "Clear", FocusMode = Control.FocusModeEnum.None };
-        clear.AddThemeFontSizeOverride("font_size", 14);
+        clear.AddThemeFontSizeOverride("font_size", 13);
         clear.Pressed += () => ClearSession?.Invoke();
         head.AddChild(clear);
         v.AddChild(head);
-        v.AddChild(L("Click a shot to replay it", 13, Muted));
+        v.AddChild(HRule());
         _list = new ItemList { CustomMinimumSize = new Vector2(300, 330), FocusMode = Control.FocusModeEnum.None, AutoHeight = false };
-        _list.AddThemeFontSizeOverride("font_size", 16);
+        _list.AddThemeFontSizeOverride("font_size", 15);
         _list.ItemClicked += (idx, _, _) => ReplayRequested?.Invoke((int)_list.GetItemMetadata((int)idx));
         v.AddChild(_list);
-        _avg = L("", 14, Muted);
+        _avg = L("", 13, Muted);
         _avg.AutowrapMode = TextServer.AutowrapMode.WordSmart;
         _avg.CustomMinimumSize = new Vector2(300, 0);
         v.AddChild(_avg);
+        v.AddChild(L("Click a shot to replay it", 12, Muted));
     }
 
     public void SetShots(IReadOnlyList<ShotRecord> shots, string currentClub)
@@ -364,12 +513,12 @@ public partial class Hud : CanvasLayer
     private void BuildSimulator(Control root)
     {
         _sim = Panel();
-        Pin(_sim, 0, 0.5f, new Vector2(24, -60), Control.GrowDirection.End, Control.GrowDirection.Both);
+        Pin(_sim, 0, 0.5f, new Vector2(278, 10), Control.GrowDirection.End, Control.GrowDirection.Both);
         root.AddChild(_sim);
         var v = new VBoxContainer();
         v.AddThemeConstantOverride("separation", 8);
         _sim.AddChild(v);
-        v.AddChild(L("Shot simulator", 20, Colors.White, true));
+        v.AddChild(Cap("Shot simulator", 13, Colors.White));
         v.AddChild(L("Type numbers or pick a shape, then Hit (Space)", 13, Muted));
 
         var grid = new GridContainer { Columns = 2 };
@@ -496,6 +645,8 @@ public partial class Hud : CanvasLayer
         v.AddChild(_showFps);
 
         v.AddChild(L("Launch monitor connections", 17, Accent, true));
+        _connList = L("", 14, Muted);
+        v.AddChild(_connList);
         _e6 = new CheckBox { Text = "Garmin R10 through the Garmin Golf app (E6 route, port 2483)", FocusMode = Control.FocusModeEnum.None };
         _e6.Toggled += on => E6Toggled?.Invoke(on);
         v.AddChild(_e6);
@@ -532,26 +683,34 @@ public partial class Hud : CanvasLayer
 
     private void BuildToast(Control root)
     {
-        _toast = L("", 20, Colors.White, true);
-        Pin(_toast, 0.5f, 0, new Vector2(0, 110), Control.GrowDirection.Both, Control.GrowDirection.End);
-        _toast.HorizontalAlignment = HorizontalAlignment.Center;
-        _toast.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.8f));
-        _toast.AddThemeConstantOverride("outline_size", 6);
-        root.AddChild(_toast);
+        _toastPanel = Panel(new StyleBoxFlat
+        {
+            BgColor = Ink, BorderColor = Accent, BorderWidthLeft = 4,
+            ContentMarginLeft = 16, ContentMarginRight = 18, ContentMarginTop = 8, ContentMarginBottom = 8,
+        });
+        Pin(_toastPanel, 0.5f, 0, new Vector2(0, 24), Control.GrowDirection.Both, Control.GrowDirection.End);
+        _toast = L("", 18, Colors.White, true);
+        _toastPanel.AddChild(_toast);
+        _toastPanel.Visible = false;
+        root.AddChild(_toastPanel);
     }
 
     public void Toast(string text, double seconds = 3.5)
     {
         _toast.Text = text;
-        _toast.Modulate = Colors.White;
+        _toastPanel.Visible = true;
+        _toastPanel.Modulate = Colors.White;
         _toastTime = seconds;
     }
 
     private void BuildHints(Control root)
     {
-        var l = L("Space hit · R replay · C camera · F free cam · Tab simulator · 1–9 clubs · G settings · F11 fullscreen", 13, new Color(1, 1, 1, 0.55f));
+        var l = L("Space hit · R replay · C camera · F free cam · Tab simulator · 1–9 clubs · G settings · F11 fullscreen", 13, new Color(1, 1, 1, 0.7f));
+        l.AddThemeColorOverride("font_outline_color", new Color(0, 0, 0, 0.6f));
+        l.AddThemeConstantOverride("outline_size", 4);
         _hints = l;
-        Pin(l, 0, 1, new Vector2(24, -16), Control.GrowDirection.End, Control.GrowDirection.Begin);
+        l.HorizontalAlignment = HorizontalAlignment.Right;
+        Pin(l, 1, 1, new Vector2(-28, -14), Control.GrowDirection.Begin, Control.GrowDirection.Begin);
         root.AddChild(l);
     }
 
@@ -560,7 +719,14 @@ public partial class Hud : CanvasLayer
         if (_toastTime > 0)
         {
             _toastTime -= delta;
-            _toast.Modulate = new Color(1, 1, 1, (float)Math.Clamp(_toastTime / 0.6, 0, 1));
+            _toastPanel.Modulate = new Color(1, 1, 1, (float)Math.Clamp(_toastTime / 0.4, 0, 1));
+            if (_toastTime <= 0) _toastPanel.Visible = false;
+        }
+        // Key hints show for the first seconds, then get out of the picture.
+        if (_hintTime > 0)
+        {
+            _hintTime -= delta;
+            _hints.Modulate = new Color(1, 1, 1, (float)Math.Clamp(_hintTime / 1.5, 0, 1));
         }
     }
 

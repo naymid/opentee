@@ -148,6 +148,25 @@ public partial class BallView : Node3D
     public double TimeToLanding => Shot == null ? -1 : (_times.Length > 0 ? _times[_flightEnd] - PlayTime : -1);
 
     public Vector3 LandingPoint => _path.Length > 0 ? _path[_flightEnd] : _teePos;
+    public Vector3 StartPoint => _path.Length > 0 ? _path[0] : _teePos;
+    public Color TracerColor => _tracerColor;
+    public bool Landed => Shot != null && PlayTime >= _times[_flightEnd];
+
+    /// <summary>The points the tracer ribbon is drawn through right now, in world space (empty when there is no tracer).</summary>
+    public void TracerPoints(List<Vector3> into)
+    {
+        into.Clear();
+        if (Shot == null || _path.Length < 2) return;
+        int last = Math.Min(Index(PlayTime), _flightEnd);
+        if (last < 1) return;
+        int step = Math.Max(1, last / 400);
+        for (int i = 0; i <= last; i += step) into.Add(ToGlobal(_path[i]));
+        if (last % step != 0) into.Add(ToGlobal(_path[last]));
+        if (Phase == BallPhase.Flight) into.Add(ToGlobal(_ball.Position));
+    }
+
+    /// <summary>Half-width of the tracer ribbon at a given distance from the camera, in metres.</summary>
+    public static float TracerHalfWidth(float dist) => Math.Clamp(dist * 0.0032f, 0.025f, 1.6f);
     public Vector3 RestPoint => _path.Length > 0 ? _path[^1] : _teePos;
 
     public override void _Process(double delta)
@@ -254,7 +273,7 @@ public partial class BallView : Node3D
         Vector3 side = tangent.Cross(toCam / Math.Max(dist, 0.001f));
         if (side.LengthSquared() < 1e-8) side = Vector3.Right;
         side = side.Normalized();
-        float w = Math.Clamp(dist * 0.0032f, 0.025f, 1.6f);
+        float w = TracerHalfWidth(dist);
         // Fade in from the tee, full strength near the ball.
         float alpha = 0.35f + 0.65f * Mathf.SmoothStep(0f, 0.35f, along);
         _tracer.SurfaceSetColor(new Color(_tracerColor, alpha));

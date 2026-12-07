@@ -155,10 +155,10 @@ public partial class Hud
             bool on = cid == id;
             card.AddThemeStyleboxOverride("panel", new StyleBoxFlat
             {
-                BgColor = on ? new Color(0.36f, 0.85f, 0.52f, 0.16f) : new Color(1, 1, 1, 0.04f),
-                BorderColor = on ? Accent : new Color(1, 1, 1, 0.08f),
-                BorderWidthLeft = 2, BorderWidthRight = 2, BorderWidthTop = 2, BorderWidthBottom = 2,
-                CornerRadiusTopLeft = 10, CornerRadiusTopRight = 10, CornerRadiusBottomLeft = 10, CornerRadiusBottomRight = 10,
+                BgColor = on ? new Color(1, 1, 1, 0.09f) : new Color(1, 1, 1, 0.035f),
+                BorderColor = on ? Accent : new Color(0, 0, 0, 0),
+                BorderWidthLeft = 4,
+                CornerRadiusTopLeft = 2, CornerRadiusTopRight = 2, CornerRadiusBottomLeft = 2, CornerRadiusBottomRight = 2,
                 ContentMarginLeft = 10, ContentMarginRight = 10, ContentMarginTop = 10, ContentMarginBottom = 10,
             });
         }

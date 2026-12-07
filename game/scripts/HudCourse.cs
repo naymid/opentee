@@ -11,7 +11,8 @@ public partial class Hud
     private Label _modeLabel = null!, _hints = null!;
     private PanelContainer _shotPanel = null!;
     private PanelContainer? _holeCard, _scorecard;
-    private Label _hcHole = null!, _hcInfo = null!, _hcPin = null!, _hcPinUnit = null!, _hcLie = null!, _hcStroke = null!, _hcRound = null!, _hcAim = null!;
+    private Label _hcHole = null!, _hcPar = null!, _hcLen = null!, _hcLenCap = null!, _hcPin = null!, _hcPinUnit = null!, _hcLie = null!, _hcStroke = null!, _hcRound = null!, _hcAim = null!;
+    private Control _hcAimRow = null!;
     private GridContainer _scoreGrid = null!;
     private Label _scoreTitle = null!;
 
@@ -20,55 +21,92 @@ public partial class Hud
     /// <summary>Switches the HUD to course play: hole card instead of the range session list.</summary>
     public void EnterCourseMode(string courseName)
     {
-        _modeLabel.Text = courseName;
+        _modeLabel.Text = courseName.ToUpperInvariant();
         _shotPanel.Visible = false;
         _sim.Visible = false;  // a launch monitor drives course play; Tab opens the simulator
         _club.Visible = false; // the player picks the real club; the game only tracks one internally (putting view, connectors)
         _hints.Text = "←/→ aim · ↑/↓ putt length · Tab simulator · S scorecard · N next hole · R replay · C camera · G settings";
+        _hintTime = 12;
         BuildPinMarker();
         BuildHoleCard();
         BuildScorecard();
     }
 
+    /// <summary>Top-left hole tab: gold hole number, then par, length and distance to the pin; a strip below for shot, lie and round.</summary>
     private void BuildHoleCard()
     {
-        _holeCard = Panel();
-        Pin(_holeCard, 1, 0, new Vector2(-24, 124), Control.GrowDirection.Begin, Control.GrowDirection.End);
-        _holeCard.CustomMinimumSize = new Vector2(250, 0);
-        _root.AddChild(_holeCard);
-        var v = new VBoxContainer();
-        v.AddThemeConstantOverride("separation", 2);
-        _holeCard.AddChild(v);
-        _hcHole = L("Hole 1", 30, Colors.White, true);
-        v.AddChild(_hcHole);
-        _hcInfo = L("", 16, Muted);
-        v.AddChild(_hcInfo);
-        v.AddChild(new HSeparator());
-        v.AddChild(L("To pin", 14, Muted));
-        var pin = new HBoxContainer();
-        pin.AddThemeConstantOverride("separation", 6);
-        _hcPin = L("0", 40, Accent, true);
-        _hcPinUnit = L("yd", 18, Muted);
+        var card = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        card.AddThemeConstantOverride("separation", 0);
+        _holeCard = Panel(new StyleBoxEmpty());
+        _holeCard.AddChild(card);
+        _topLeft.AddChild(_holeCard);
+
+        var top = Panel(Box(Ink, 0, 0));
+        card.AddChild(top);
+        var h = new HBoxContainer();
+        h.AddThemeConstantOverride("separation", 0);
+        top.AddChild(h);
+        var numBox = Panel(Box(Accent, 0, 0));
+        numBox.CustomMinimumSize = new Vector2(68, 68);
+        _hcHole = Num("1", 48, InkText);
+        _hcHole.HorizontalAlignment = HorizontalAlignment.Center;
+        _hcHole.VerticalAlignment = VerticalAlignment.Center;
+        numBox.AddChild(_hcHole);
+        h.AddChild(numBox);
+
+        Label Column(string caption, out Label capLabel, int width)
+        {
+            var pad = Panel(Box(new Color(0, 0, 0, 0), 14, 5));
+            pad.CustomMinimumSize = new Vector2(width, 0);
+            var v = new VBoxContainer();
+            v.AddThemeConstantOverride("separation", 0);
+            capLabel = Cap(caption, 11);
+            v.AddChild(capLabel);
+            var row = new HBoxContainer();
+            row.AddThemeConstantOverride("separation", 4);
+            var val = Num("", 34);
+            row.AddChild(val);
+            v.AddChild(row);
+            pad.AddChild(v);
+            h.AddChild(pad);
+            return val;
+        }
+        _hcPar = Column("Par", out _, 70);
+        h.AddChild(new ColorRect { Color = Rule, CustomMinimumSize = new Vector2(1, 0) });
+        _hcLen = Column("Yds", out _hcLenCap, 120);
+        h.AddChild(new ColorRect { Color = Rule, CustomMinimumSize = new Vector2(1, 0) });
+        _hcPin = Column("To pin", out _, 118);
+        _hcPinUnit = L("", 14, Muted);
         _hcPinUnit.SizeFlagsVertical = Control.SizeFlags.ShrinkEnd;
-        pin.AddChild(_hcPin);
-        pin.AddChild(_hcPinUnit);
-        v.AddChild(pin);
-        _hcLie = L("", 17, Colors.White);
-        v.AddChild(_hcLie);
-        _hcStroke = L("", 17, Colors.White);
-        v.AddChild(_hcStroke);
-        _hcAim = L("", 15, Muted);
-        v.AddChild(_hcAim);
-        v.AddChild(new HSeparator());
-        _hcRound = L("", 16, Colors.White, true);
-        v.AddChild(_hcRound);
+        _hcPin.GetParent().AddChild(_hcPinUnit);
+
+        var strip = Panel(Box(Ink2, 14, 6));
+        card.AddChild(strip);
+        var sh = new HBoxContainer();
+        sh.AddThemeConstantOverride("separation", 12);
+        strip.AddChild(sh);
+        _hcStroke = Cap("Shot 1", 12, Colors.White);
+        sh.AddChild(_hcStroke);
+        _hcLie = Cap("", 12);
+        _hcLie.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        sh.AddChild(_hcLie);
+        _hcRound = Cap("", 12, Accent);
+        sh.AddChild(_hcRound);
+
+        var aim = Panel(Box(new Color(Ink, 0.78f), 14, 5));
+        _hcAim = L("", 14, Colors.White);
+        aim.AddChild(_hcAim);
+        _hcAimRow = aim;
+        card.AddChild(aim);
     }
 
     public void SetHoleCard(int hole, int par, int yards, int? handicap, double toPinM, string lie, string lieNote, int stroke, string round, string aim)
     {
         if (_holeCard == null) return;
-        _hcHole.Text = $"Hole {hole}";
-        _hcInfo.Text = $"Par {par} · {(Units.Imperial ? yards : (int)Math.Round(yards * 0.9144))} {Units.DistUnit}{(handicap.HasValue ? $" · HCP {handicap}" : "")}";
+        _hcHole.Text = $"{hole}";
+        _hcPar.Text = $"{par}";
+        _hcLen.Text = $"{(Units.Imperial ? yards : (int)Math.Round(yards * 0.9144))}";
+        _hcLenCap.Text = (Units.Imperial ? "YDS" : "M") + (handicap.HasValue ? $"  ·  HCP {handicap}" : "");
         bool feet = toPinM < 30;
         if (feet)
         {
@@ -80,18 +118,26 @@ public partial class Hud
             _hcPin.Text = Units.Imperial ? $"{toPinM / 0.9144:0}" : $"{toPinM:0}";
             _hcPinUnit.Text = Units.DistUnit;
         }
-        _hcLie.Text = string.IsNullOrEmpty(lieNote) ? $"Lie: {lie}" : $"Lie: {lie} ({lieNote})";
-        _hcStroke.Text = $"Shot {stroke}";
+        _hcStroke.Text = $"SHOT {stroke}";
+        _hcLie.Text = (string.IsNullOrEmpty(lieNote) ? lie : $"{lie} ({lieNote})").ToUpperInvariant();
+        _hcRound.Text = round.Replace("Round: ", "").ToUpperInvariant();
         _hcAim.Text = aim;
-        _hcRound.Text = round;
+        _hcAimRow.Visible = aim.Length > 0;
     }
 
     // ---------------------------------------------------------------- pin marker
 
     private Control? _pinMarker;
     private Label _pmDist = null!, _pmUnit = null!, _pmElev = null!;
+    private ShaderMaterial _pmCut = null!;
+    private Control _pmBox = null!;
+    private readonly Vector4[] _pmSegs = new Vector4[48];
+    private const float StemLength = 44;
 
-    /// <summary>Floating marker over the flag: distance to the hole and how far it sits above or below the ball.</summary>
+    /// <summary>
+    /// Floating tag over the flag: distance to the hole and how far it sits above or below the ball, on a thin
+    /// stem down to the pin. The ball tracer is redrawn on top of it so the flight never disappears behind it.
+    /// </summary>
     private void BuildPinMarker()
     {
         _pinMarker = new Control { MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
@@ -101,48 +147,51 @@ public partial class Hud
         box.AddThemeConstantOverride("separation", 0);
         _pinMarker.AddChild(box);
 
-        var top = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        top.AddThemeStyleboxOverride("panel", new StyleBoxFlat
-        {
-            BgColor = new Color(0.05f, 0.08f, 0.07f, 0.88f), BorderColor = Accent,
-            BorderWidthLeft = 3, BorderWidthRight = 3, BorderWidthTop = 3,
-            CornerRadiusTopLeft = 6, CornerRadiusTopRight = 6,
-            ContentMarginLeft = 14, ContentMarginRight = 14, ContentMarginTop = 2, ContentMarginBottom = 0,
-        });
+        box.AddChild(new ColorRect { Color = Accent, CustomMinimumSize = new Vector2(0, 3), MouseFilter = Control.MouseFilterEnum.Ignore });
+        var top = Panel(Box(Ink, 12, 0));
         var row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
         row.AddThemeConstantOverride("separation", 4);
-        _pmDist = L("0", 40, Colors.White, true);
-        _pmUnit = L("yd", 16, Muted);
+        _pmDist = Num("0", 40);
+        _pmUnit = L("yd", 15, Muted);
         _pmUnit.SizeFlagsVertical = Control.SizeFlags.ShrinkEnd;
+        _pmUnit.AddThemeConstantOverride("line_spacing", 0);
         row.AddChild(_pmDist);
         row.AddChild(_pmUnit);
         top.AddChild(row);
         box.AddChild(top);
-
-        var bottom = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-        bottom.AddThemeStyleboxOverride("panel", new StyleBoxFlat
-        {
-            BgColor = new Color(0.12f, 0.42f, 0.25f, 0.92f), BorderColor = Accent,
-            BorderWidthLeft = 3, BorderWidthRight = 3, BorderWidthBottom = 3,
-            CornerRadiusBottomLeft = 6, CornerRadiusBottomRight = 6,
-            ContentMarginLeft = 10, ContentMarginRight = 10, ContentMarginTop = 1, ContentMarginBottom = 3,
-        });
-        _pmElev = L("", 17, Colors.White, true);
+        var bottom = Panel(Box(Ink2, 10, 3));
+        _pmElev = Cap("", 12, Colors.White);
         _pmElev.HorizontalAlignment = HorizontalAlignment.Center;
         bottom.AddChild(_pmElev);
         box.AddChild(bottom);
 
-        var tip = new Polygon2D { Color = new Color(1, 1, 1, 0.92f) };
-        _pinMarker.AddChild(tip);
+        var stem = new ColorRect { Color = new Color(1, 1, 1, 0.85f), MouseFilter = Control.MouseFilterEnum.Ignore };
+        _pinMarker.AddChild(stem);
+        var dot = new ColorRect { Color = Colors.White, Size = new Vector2(6, 6), Position = new Vector2(-3, -3), MouseFilter = Control.MouseFilterEnum.Ignore };
+        _pinMarker.AddChild(dot);
+        _pmBox = box;
+        _pmCut = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/hud_cut.gdshader") };
+        _pinMarker.Material = _pmCut;
+        UseParentMaterialBelow(_pinMarker);
         box.Resized += () =>
         {
             float w = box.Size.X, h = box.Size.Y;
-            box.Position = new Vector2(-w * 0.5f, -h - 58);
-            tip.Polygon = new[] { new Vector2(-9, -58), new Vector2(9, -58), new Vector2(0, 0) };
+            box.Position = new Vector2(-w * 0.5f, -h - StemLength);
+            stem.Position = new Vector2(-1, -StemLength);
+            stem.Size = new Vector2(2, StemLength - 2);
         };
     }
 
-    /// <summary>Places the marker; <paramref name="screen"/> is the flag top on screen, or null to hide it.</summary>
+    private static void UseParentMaterialBelow(Node n)
+    {
+        foreach (var c in n.GetChildren())
+        {
+            if (c is CanvasItem ci) ci.UseParentMaterial = true;
+            UseParentMaterialBelow(c);
+        }
+    }
+
+    /// <summary>Places the marker; <paramref name="screen"/> is the anchor over the flag on screen, or null to hide it.</summary>
     public void SetPinMarker(Vector2? screen, double distM, double riseM)
     {
         if (_pinMarker == null) return;
@@ -153,16 +202,39 @@ public partial class Hud
         if (Units.Imperial)
         {
             _pmDist.Text = feet ? $"{distM / 0.3048:0}" : $"{distM / 0.9144:0}";
-            _pmUnit.Text = feet ? "ft" : "yd";
+            _pmUnit.Text = feet ? "ft" : "yds";
         }
         else
         {
             _pmDist.Text = feet ? $"{distM:0.0}" : $"{distM:0}";
             _pmUnit.Text = "m";
         }
-        double r = Units.Imperial ? riseM / (feet ? 0.3048 : 0.9144) : riseM;
-        string unit = Units.Imperial ? (feet ? "ft" : "y") : "m";
-        _pmElev.Text = Math.Abs(r) < 0.5 ? "level" : $"{(r > 0 ? "▲" : "▼")} {Math.Abs(r):0} {unit}";
+        double r = Units.Imperial ? riseM / 0.3048 : riseM;
+        string unit = Units.Imperial ? "FT" : "M";
+        _pmElev.Text = Math.Abs(r) < 0.5 ? "LEVEL" : $"{(r > 0 ? "UP" : "DOWN")} {Math.Abs(r):0} {unit}";
+    }
+
+    /// <summary>
+    /// The ball tracer on screen (canvas pixels) and its width: the segments that cross the marker are cut
+    /// out of it, so the real 3D tracer stays visible over the marker.
+    /// </summary>
+    public void SetPinTracer(IReadOnlyList<Vector2> screen, float widthPx)
+    {
+        if (_pinMarker == null || !_pinMarker.Visible) return;
+        float hw = Math.Max(widthPx * 0.5f, 1.5f);
+        var area = new Rect2(_pinMarker.Position + _pmBox.Position, new Vector2(_pmBox.Size.X, _pmBox.Size.Y + StemLength)).Grow(hw + 3);
+        int n = 0;
+        for (int i = 0; i + 1 < screen.Count && n < _pmSegs.Length; i++)
+        {
+            Vector2 a = screen[i], b = screen[i + 1];
+            var bb = new Rect2(a, Vector2.Zero).Expand(b);
+            if (!bb.Grow(1).Intersects(area)) continue;
+            _pmSegs[n++] = new Vector4(a.X, a.Y, b.X, b.Y);
+        }
+        _pmCut.SetShaderParameter("segs", _pmSegs);
+        _pmCut.SetShaderParameter("count", n);
+        _pmCut.SetShaderParameter("half_w", hw);
+        _pmCut.SetShaderParameter("canvas_size", _root.GetViewportRect().Size);
     }
 
     // ---------------------------------------------------------------- scorecard

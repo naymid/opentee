@@ -370,6 +370,7 @@ public partial class Main
     }
 
     private double _markerDistM, _markerRiseM;
+    private readonly List<Vector3> _tracerWorld = new();
 
     private void UpdatePinMarker()
     {
@@ -380,6 +381,20 @@ public partial class Main
         bool show = !r.HoleDone && !_hud.MenuOpen && !_hud.ScorecardOpen && !cam.IsPositionBehind(pinG);
         // The round already knows where the ball will stop, so the marker keeps the numbers from address until the next shot.
         _hud.SetPinMarker(show ? cam.UnprojectPosition(pinG) : null, _markerDistM, _markerRiseM);
+        if (!show) return;
+        // The tracer is 3D and the marker is 2D on top of it, so the marker gets a gap wherever the tracer crosses it.
+        _ball.TracerPoints(_tracerWorld);
+        var pts = new List<Vector2>(_tracerWorld.Count);
+        foreach (var w in _tracerWorld)
+            if (!cam.IsPositionBehind(w)) pts.Add(cam.UnprojectPosition(w));
+        float px = 0;
+        if (_tracerWorld.Count > 0)
+        {
+            float d = cam.GlobalPosition.DistanceTo(pinG);
+            float h = GetViewport().GetVisibleRect().Size.Y;
+            px = 2 * BallView.TracerHalfWidth(d) * (h * 0.5f) / (Mathf.Tan(Mathf.DegToRad(cam.Fov) * 0.5f) * d);
+        }
+        _hud.SetPinTracer(pts, px);
     }
 
     private void UpdateHoleCard()
