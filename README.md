@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <a href="docs/media/opentee-hole4-drive.mp4"><b>▶ Watch the full clip</b></a> · Ultra preset, 60 fps, a drive on hole 4
+  <a href="https://naymid.github.io/opentee/clip.html"><b>▶ Watch the full clip</b></a> · Ultra preset, 60 fps, a drive on hole 4
 </p>
 
 ---
