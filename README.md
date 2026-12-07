@@ -60,15 +60,16 @@ so anyone can read how a shot is calculated, fix it, or add a course.
     </td>
     <td width="50%" valign="top">
       <h3>Course play</h3>
-      Five 18-hole courses, stroke play from three tee sets, starting on any hole. A map of the hole in the corner tracks every shot. Lies change the shot. Water drops, out of bounds,
-      gimmes and pick-ups follow the rules. Putt with a launch monitor or the keyboard.
+      Twenty 18-hole courses from three tee sets, 18 holes or either nine. Up to four players take turns on one
+      launch monitor: stroke play, match play, Stableford, skins, scramble or best ball, with handicaps, mulligans
+      and gimmes. A map of the hole tracks every shot. Lies change the shot, and drops follow the rules.
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
       <h3>Driving range</h3>
       Target greens, a session shot list with replay, per-club averages and spread, and every shot logged to CSV.
-      A built-in shot simulator lets you play with no device at all.
+      Closest-to-the-pin and long-drive games. A built-in shot simulator lets you play with no device at all.
     </td>
     <td width="50%" valign="top">
       <h3>Runs on a laptop</h3>
@@ -96,6 +97,14 @@ so anyone can read how a shot is calculated, fix it, or add a course.
   <tr>
     <td align="center"><sub>Hole 3, Torrent Pines</sub></td>
     <td align="center"><sub>Driving range with the shot simulator and session list</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/media/players.jpg" alt="Four players on the first tee of Kiwi Island: Cy is up, two balls already down the fairway marked in their players' colours"></td>
+    <td width="50%"><img src="docs/media/matchcard.jpg" alt="Match play scorecard on Oakmound with stroke indexes, handicaps and the match row"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Four players, one launch monitor: each ball carries its player's colour</sub></td>
+    <td align="center"><sub>Match play with handicaps: Ann gets a stroke on holes 1–3 and goes 3 up</sub></td>
   </tr>
 </table>
 
@@ -150,6 +159,21 @@ paid data. You play it the same day, and if you submit it, it ships with the gam
 | **Augustine National**, rolling pinewoods and a creek-crossed back nine | OpenTee | 18 | 72 | 7,515 / 7,028 / 6,960 |
 | **Jawgrass**, lagoons, waste bunkers and an island green | OpenTee | 18 | 72 | 7,127 / 6,170 / 5,419 |
 | **Deathpage Black**, big bunkers and hard climbs through oak woods | OpenTee | 18 | 71 | 7,443 / 6,910 / 6,605 |
+| **Placid Dunes**, links on towering Pacific bluffs and sand dunes | OpenTee | 18 | 71 | 6,460 / 5,868 / 5,618 |
+| **Bandit Dunes**, wind-scoured links over Pacific dunes and gorse | OpenTee | 18 | 72 | 7,035 / 6,492 / 5,980 |
+| **Spyhole Hill**, sandy holes by the sea, then deep pine forest | OpenTee | 18 | 72 | 6,884 / 6,088 / 5,483 |
+| **Crisis Point**, cliffside Pacific links through windblown cypress | OpenTee | 18 | 72 | 6,512 / 6,124 / 5,969 |
+| **Rivetta Canyon**, a canyon course of kikuyu rough and barranca | OpenTee | 18 | 71 | 7,300 / 6,615 / 6,292 |
+| **Oakmound**, fast greens and church-pew bunkers on rolling ground | OpenTee | 18 | 70 | 7,194 / 6,624 / 6,170 |
+| **Shinnerock Hills**, windswept links-style hills, firm and fast | OpenTee | 18 | 70 | 7,227 / 6,931 / 6,692 |
+| **Winged Boot West**, narrow fairways and small sloping greens in old parkland | OpenTee | 18 | 70 | 7,309 / 6,508 / 5,972 |
+| **Ballstroll Lower**, long, heavy-rough parkland with two par-5s to finish | OpenTee | 18 | 70 | 7,335 / 6,645 / 6,203 |
+| **Pine Alley**, carries over sand and scrub in the pine barrens | OpenTee | 18 | 70 | 7,116 / 6,795 / 6,604 |
+| **Pinehurl**, crowned greens, pine straw and wiregrass sand | OpenTee | 18 | 72 | 7,306 (one tee set mapped) |
+| **Kiwi Island**, windswept dunes links along the open Atlantic | OpenTee | 18 | 72 | 7,466 / 6,591 / 6,184 |
+| **Harbor Frown**, tight oak-lined shotmaking beside a lighthouse sound | OpenTee | 18 | 71 | 6,628 / 5,658 / 5,472 |
+| **Bay Chill**, lake-lined Florida test with a watery finish | OpenTee | 18 | 72 | 7,229 / 6,433 / 5,726 |
+| **Mudfield Village**, rolling parkland with creeks and a famous par 3 | OpenTee | 18 | 72 | 7,549 / 6,727 / 5,987 |
 | **Yours?** [Build one →](docs/BUILD_A_COURSE.md) | | | | |
 
 <table>
@@ -238,6 +262,7 @@ Or open `game/project.godot` in the Godot editor and press **F5**.
 | **Tab** | Shot simulator | Shot simulator |
 | **1–9** | Clubs | |
 | **S** / **M** / **N** / **T** | | Scorecard / hole map / next hole / auto club |
+| **U** / **P** / **Enter** | **P** cycles the range games, **Enter** starts a new one | Mulligan / pick the scramble shot / confirm |
 | **G** · **H** · **F11** · **F12** | Settings · hide HUD · fullscreen · screenshot | Same |
 | **Esc** | Menu | Menu |
 
@@ -262,10 +287,12 @@ docs/                    benchmarks, course reports, media
 - [x] Driving range, replay and graphics presets
 - [x] First full course, end to end
 - [x] Build your own course and install shared ones from a zip
-- [x] Five courses: Torrent Pines, Gravel Beach, Augustine National, Jawgrass, Deathpage Black
+- [x] Twenty courses, from Torrent Pines and Gravel Beach to Pine Alley and Kiwi Island
+- [x] Up to four players: stroke, match play, Stableford, skins, scramble and best ball
+- [x] Range games: closest to the pin and long drive
 - [ ] Everything the community builds
 - [ ] Nine-hole courses, and courses outside the US from other countries' open lidar
-- [ ] Match play, Stableford, skins, scramble and best ball for up to four players
+- [ ] Online play
 - [ ] Hole flyovers and putting polish
 - [ ] Native Bluetooth drivers for the Garmin R10 and Square Golf
 - [ ] Windows installer and portable zip
