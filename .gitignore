@@ -1,0 +1,10 @@
+bin/
+obj/
+.vs/
+*.user
+game/.godot/
+game/.mono/
+tools/coursebuilder/.venv/
+tools/coursebuilder/cache/
+__pycache__/
+*.pyc

@@ -1,0 +1,45 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{E0F75B85-1FEA-4F7A-8EB5-977840D303CE}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OpenTee.Physics", "src\OpenTee.Physics\OpenTee.Physics.csproj", "{0D43C3DC-03A7-4877-A164-F173DDF1BD6D}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{C086ECB9-83AF-4261-88E0-166128B6F365}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OpenTee.Physics.Tests", "tests\OpenTee.Physics.Tests\OpenTee.Physics.Tests.csproj", "{F3CA631B-B94B-4613-9CD6-85317A6A4529}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tools", "tools", "{4F9373D8-7ECD-4E6C-A24D-1E1630CB51D7}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Calibrate", "tools\calibrate\Calibrate.csproj", "{43C26166-7DA0-4779-B801-33F86B35AC13}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{0D43C3DC-03A7-4877-A164-F173DDF1BD6D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{0D43C3DC-03A7-4877-A164-F173DDF1BD6D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{0D43C3DC-03A7-4877-A164-F173DDF1BD6D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{0D43C3DC-03A7-4877-A164-F173DDF1BD6D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F3CA631B-B94B-4613-9CD6-85317A6A4529}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F3CA631B-B94B-4613-9CD6-85317A6A4529}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F3CA631B-B94B-4613-9CD6-85317A6A4529}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F3CA631B-B94B-4613-9CD6-85317A6A4529}.Release|Any CPU.Build.0 = Release|Any CPU
+		{43C26166-7DA0-4779-B801-33F86B35AC13}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{43C26166-7DA0-4779-B801-33F86B35AC13}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{43C26166-7DA0-4779-B801-33F86B35AC13}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{43C26166-7DA0-4779-B801-33F86B35AC13}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{0D43C3DC-03A7-4877-A164-F173DDF1BD6D} = {E0F75B85-1FEA-4F7A-8EB5-977840D303CE}
+		{F3CA631B-B94B-4613-9CD6-85317A6A4529} = {C086ECB9-83AF-4261-88E0-166128B6F365}
+		{43C26166-7DA0-4779-B801-33F86B35AC13} = {4F9373D8-7ECD-4E6C-A24D-1E1630CB51D7}
+	EndGlobalSection
+EndGlobal
