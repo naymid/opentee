@@ -466,6 +466,7 @@ public partial class Main : Node3D
 
     public override void _Process(double delta)
     {
+        if (_hud == null) return; // _Ready returned early to restart into another renderer
         DrainInput();
         if (InCourse) TickCourse(delta);
         if (_pending.Count > 0 && ReadyForShot) HandleShot(_pending.Dequeue());
