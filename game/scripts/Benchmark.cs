@@ -21,6 +21,7 @@ public sealed class Benchmark
     private readonly double _duration;
     private double _t;
     private readonly List<double> _frames = new();
+    private readonly List<double> _times = new();
     private readonly List<double> _gpu = new(), _cpu = new();
     private Rid _vp;
     private int _skip;       // frames ignored after a screenshot save (it stalls the GPU on purpose)
@@ -60,6 +61,7 @@ public sealed class Benchmark
         else if (_t > WarmUp)
         {
             _frames.Add(delta);
+            _times.Add(_t);
             _gpu.Add(RenderingServer.ViewportGetMeasuredRenderTimeGpu(_vp));
             _cpu.Add(RenderingServer.ViewportGetMeasuredRenderTimeCpu(_vp) + RenderingServer.GetFrameSetupTimeCpu());
         }
@@ -128,9 +130,10 @@ public sealed class Benchmark
         foreach (var s in _screens) sb.AppendLine("  " + s);
         string dir = ProjectSettings.GlobalizePath("user://benchmark");
         Directory.CreateDirectory(dir);
-        string tag = Main.Disabled.Count > 0 ? "_no-" + string.Join("-", Main.Disabled) : "";
+        string tag = (Main.CourseId != null ? "_" + Main.CourseId : "") + (Main.Disabled.Count > 0 ? "_no-" + string.Join("-", Main.Disabled) : "");
         string path = Path.Combine(dir, $"{Preset.ToString().ToLowerInvariant()}{tag}.txt");
         File.WriteAllText(path, sb.ToString());
+        File.WriteAllLines(Path.ChangeExtension(path, ".frames.csv"), _times.Select((t, i) => $"{t:0.000},{_frames[i] * 1000:0.00},{_gpu[i]:0.00}"));
         GD.Print(sb.ToString());
         GD.Print($"Report: {path}");
         _main.GetTree().Quit();

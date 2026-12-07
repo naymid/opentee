@@ -5,7 +5,7 @@ A free, open-source golf simulator for Windows. It reads shots from home launch 
 flies them with validated ball physics, and plays them on a driving range and on courses
 rebuilt from public survey data.
 
-Status: early development. Ball physics, launch monitor input and the driving range work; courses are next.
+Status: early development. Ball physics, launch monitor input, the driving range and the first full 18-hole course work; four more courses are next.
 
 ## Ball physics
 
@@ -76,7 +76,42 @@ Godot_v4.7.2-stable_mono_win64.exe --path game -- --benchmark high
 
 The report is written to `%APPDATA%/Godot/app_userdata/OpenTee/benchmark/`.
 
+## Courses
+
+Courses are rebuilt from public survey data by `tools/coursebuilder` (Python, build time only; players
+never need Python): USGS 3DEP 1 m lidar for the ground, USGS aerial photos for natural ground and the
+distant backdrop, and OpenStreetMap for holes, tees, greens, fairways, bunkers, water, paths and trees.
+Each course ships under an original name and is not affiliated with the real club.
+
+| Course | Holes | Par | Yards (back / middle / forward) |
+|---|---|---|---|
+| Cormorant Bluffs, clifftop links over the Pacific | 18 | 72 | 7,898 / 7,296 / 6,473 |
+
+```
+pip install -r tools/coursebuilder/requirements.txt
+cd tools/coursebuilder && python -m coursebuilder cormorant_bluffs   # writes game/courses/cormorant_bluffs
+```
+
+The build report and top-down renders of every hole are in `docs/courses/<id>/`.
+
+Course play: stroke play from back, middle or forward tees, starting on any hole. The pin of the day
+moves each day. Lies change the shot (rough, deep rough, bunker, trees). The rules cover holing out
+(the cup captures the ball by speed and line), a gimme inside 0.9 m, water and penalty areas (one-stroke
+drop), out of bounds (stroke and distance), and a pick-up at double par. Auto club selection suggests a
+club for the distance. Putting works from a launch monitor or with the keyboard.
+
+Course keys: Space hit (putt with the keyboard when the putter is selected) · ←/→ aim · ↑/↓ putt length ·
+S scorecard · N next hole · T auto club · R replay · Esc menu.
+
+On the Ryzen 5 3500U / Vega 8 at 1080p (`docs/benchmarks/2026-12-07-vega8-course/`), the course runs at
+**79.8 fps on Low** (95% of frames under 15.6 ms; Low renders courses at 85%) and 38.7 fps on Medium.
+A course loads in about 1.2 s.
+
+```
+Godot_v4.7.2-stable_mono_win64.exe --path game -- --course cormorant_bluffs --benchmark low
+```
+
 ## License
 
-Code: MIT. Art in `game/assets` is CC0 (see `game/assets/SOURCES.md`). Course data derived from OpenStreetMap will ship under ODbL in `courses/`.
+Code: MIT. Art in `game/assets` is CC0 (see `game/assets/SOURCES.md`). Course packages in `game/courses/` are derived from OpenStreetMap and ship under the ODbL (see `game/courses/LICENSE.md`); © OpenStreetMap contributors, elevation and imagery USGS (public domain).
 Not affiliated with any golf course, launch monitor maker or simulator company.

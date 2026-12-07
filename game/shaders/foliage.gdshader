@@ -18,8 +18,11 @@ void vertex() {
 	VERTEX.x += s;
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	// Instance colours are authored in sRGB; shading is linear.
-	tint = pow(COLOR.rgb, vec3(2.2));
+	tint = pow(COLOR.rgb, vec3(2.2)) * 1.9;
 	local_y = VERTEX.y;
+	// Foliage normals lean upward so a canopy is lit like a soft dome (sun and sky from above) instead of
+	// its flat underside turning black when seen from the tee.
+	NORMAL = normalize(NORMAL + vec3(0.0, 1.3, 0.0));
 }
 
 void fragment() {
@@ -27,8 +30,10 @@ void fragment() {
 	float n2 = texture(noise_tex, (wpos.xy + wpos.zy) * 0.9).r;
 	vec3 c = tint * mix(0.72, 1.18, n) * mix(0.82, 1.12, n2);
 	// Darker underneath, like self-shadowed leaves.
-	c *= mix(0.45, 1.0, smoothstep(-0.5, 0.35, local_y));
+	c *= mix(0.55, 1.0, smoothstep(-0.5, 0.35, local_y));
 	ALBEDO = c;
+	// Light through the leaves keeps back-lit trees from turning into black cut-outs.
+	BACKLIGHT = c * 0.55;
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.08;
 }

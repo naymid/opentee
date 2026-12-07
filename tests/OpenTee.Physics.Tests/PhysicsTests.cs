@@ -220,3 +220,42 @@ public class TimingTests
         Assert.True(ms < 20, $"{ms:0.00} ms per shot");
     }
 }
+
+public class AimedGroundTests
+{
+    private static readonly LaunchData Iron7 = LaunchData.FromImperial(120, 16.3, 0, 7097, 0);
+
+    [Fact]
+    public void RoundTrip_IsIdentity()
+    {
+        var g = new AimedGround(new FlatGround(), 12, -7, 37);
+        var p = new Vec3(30, 2, -4);
+        var back = g.ToLocal(g.ToWorld(p));
+        Assert.Equal(p.X, back.X, 9);
+        Assert.Equal(p.Z, back.Z, 9);
+    }
+
+    [Fact]
+    public void ShotAimedAlongZ_LandsAlongZ()
+    {
+        var aimed = new AimedGround(new FlatGround(), 5, 5, 90);
+        var sim = new ShotSimulator();
+        var local = sim.Simulate(Iron7, aimed);
+        var world = aimed.ToWorld(local);
+        Assert.Equal(5, world.RestPoint.X, 1);
+        Assert.Equal(5 + local.RestPoint.X, world.RestPoint.Z, 6);
+        Assert.Equal(local.Total, world.Total);
+    }
+
+    [Fact]
+    public void Uphill_InAimDirection_IsShorter()
+    {
+        var sim = new ShotSimulator();
+        var flat = sim.Simulate(Iron7, new FlatGround());
+        // World rises toward +Z; aim the shot along +Z, so it plays uphill.
+        var up = sim.Simulate(Iron7, new AimedGround(new PlaneGround(0, 0.08, Surface.Fairway), 0, 0, 90));
+        var across = sim.Simulate(Iron7, new AimedGround(new PlaneGround(0.08, 0, Surface.Fairway), 0, 0, 90));
+        Assert.True(up.Carry < flat.Carry - 3, $"uphill {up.Carry:0.0} vs flat {flat.Carry:0.0}");
+        Assert.True(Math.Abs(across.Carry - flat.Carry) < 1.5, $"cross-slope {across.Carry:0.0} vs flat {flat.Carry:0.0}");
+    }
+}

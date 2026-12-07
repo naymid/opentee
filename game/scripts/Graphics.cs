@@ -42,6 +42,12 @@ public static class Graphics
             4096, 600, DirectionalLight3D.ShadowMode.Parallel4Splits, true, true, true, true, true, 70000, 1f, true, Sky.RadianceSizeEnum.Size512),
     };
 
+    /// <summary>True while a course is loaded: Low then renders at 85%, which keeps a Vega 8 above 60 fps there.</summary>
+    public static bool OnCourse { get; set; }
+
+    /// <summary>The preset's render scale before any user override.</summary>
+    public static float DefaultScale(QualityPreset p) => p == QualityPreset.Low && OnCourse ? 0.85f : Specs[p].RenderScale;
+
     public static string CurrentRenderer
     {
         get
@@ -72,12 +78,12 @@ public static class Graphics
     }
 
     /// <summary>Applies everything that can change without a restart.</summary>
-    public static void Apply(QualityPreset p, Viewport vp, RangeWorld world, float renderScaleOverride = 0)
+    public static void Apply(QualityPreset p, Viewport vp, GolfWorld world, float renderScaleOverride = 0)
     {
         var s = Specs[p];
         bool compat = CurrentRenderer == Compat;
         vp.Scaling3DMode = compat ? Viewport.Scaling3DModeEnum.Bilinear : s.Scaling;
-        vp.Scaling3DScale = renderScaleOverride > 0 ? renderScaleOverride : s.RenderScale;
+        vp.Scaling3DScale = renderScaleOverride > 0 ? renderScaleOverride : DefaultScale(p);
         vp.Msaa3D = s.Msaa;
         vp.ScreenSpaceAA = s.ScreenAa;
         vp.UseTaa = s.Taa && !compat;
@@ -103,7 +109,7 @@ public static class Graphics
         env.GlowEnabled = s.Glow;
         env.Sky.RadianceSize = s.Radiance;
 
-        world.ApplyDetail(s.GrassInstances, s.TreeFraction, s.TreeShadows);
+        world.ApplyDetail(s);
     }
 
     public static string AdapterSummary()

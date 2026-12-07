@@ -15,7 +15,7 @@ namespace OpenTee.Game;
 public partial class Main : Node3D
 {
     private GameSettings _settings = null!;
-    private RangeWorld _world = null!;
+    private GolfWorld _world = null!;
     private BallView _ball = null!;
     private CameraRig _cam = null!;
     private Hud _hud = null!;
@@ -63,10 +63,15 @@ public partial class Main : Node3D
             return;
         }
 
+        ParseCourseArgs(user);
         _sim = new ShotSimulator();
-        _world = new RangeWorld { Name = "Range" };
-        AddChild(_world);
-        _world.Build();
+        if (CourseId == null || !BuildCourseWorld())
+        {
+            var range = new RangeWorld { Name = "Range" };
+            AddChild(range);
+            range.Build();
+            _world = range;
+        }
 
         _ball = new BallView { Name = "BallView" };
         AddChild(_ball);
@@ -84,8 +89,13 @@ public partial class Main : Node3D
         WireHud();
         _hud.SetClub(_settings.Club);
         _hud.SetCameraMode(_cam.Mode);
+        if (_course != null) StartRound();
+        Graphics.OnCourse = _course != null;
 
         Graphics.Apply(_settings.Preset, GetViewport(), _world, _settings.RenderScale);
+        int scaleArg = Array.IndexOf(user, "--scale");
+        if (scaleArg >= 0 && scaleArg + 1 < user.Length && float.TryParse(user[scaleArg + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float sc))
+            GetViewport().Scaling3DScale = Mathf.Clamp(sc, 0.25f, 2f);
         _hud.SyncSettings(_settings, Graphics.AdapterSummary());
         ApplyDebugDisables();
 
@@ -100,7 +110,11 @@ public partial class Main : Node3D
             _bench.Start();
         }
         RefreshConnections();
-        GD.Print($"OpenTee range ready. {Graphics.AdapterSummary()}, preset {_settings.Preset}");
+        ApplyDebugView(user);
+        bool scripted = _bench != null || user.Contains("--view") || user.Contains("--autoplay") || user.Contains("--range") || user.Contains("--course");
+        if (!_menuShown && !scripted) _hud.ShowMenu(canResume: false);
+        _menuShown = true;
+        GD.Print($"OpenTee {(_course != null ? _course.Info.Name : "range")} ready. {Graphics.AdapterSummary()}, preset {_settings.Preset}");
     }
 
     private void ApplyDebugDisables()
@@ -127,6 +141,37 @@ public partial class Main : Node3D
             env.ReflectedLightSource = Godot.Environment.ReflectionSource.Disabled;
         }
         if (Disabled.Contains("upscale")) GetViewport().Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear;
+    }
+
+    /// <summary>
+    /// Debug views for screenshots: --view x,y,z,tx,ty,tz puts the free camera at a physics-frame point
+    /// (course: x north, y height, z east) looking at another; --snap-at SECONDS PATH saves a frame and quits.
+    /// </summary>
+    private void ApplyDebugView(string[] user)
+    {
+        int vi = Array.IndexOf(user, "--view");
+        if (vi >= 0 && vi + 1 < user.Length)
+        {
+            var f = user[vi + 1].Split(',').Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            if (f.Length == 6)
+            {
+                var from = Coords.ToGodot(new Vec3(f[0], f[1], f[2]));
+                var to = Coords.ToGodot(new Vec3(f[3], f[4], f[5]));
+                _cam.Camera.LookAtFromPosition(from, to, Vector3.Up);
+                _cam.EnterFree();
+            }
+        }
+        int si = Array.IndexOf(user, "--snap-at");
+        if (si >= 0 && si + 2 < user.Length && double.TryParse(user[si + 1], System.Globalization.CultureInfo.InvariantCulture, out double t))
+        {
+            string path = user[si + 2];
+            GetTree().CreateTimer(t).Timeout += () =>
+            {
+                if (!IsInstanceValid(this) || !IsInsideTree()) return; // the scene was reloaded meanwhile
+                SaveScreenshot(path);
+                GetTree().Quit();
+            };
+        }
     }
 
     private static Vector3 TeeBallPosition() => new(0, 0.0365f, 0);
@@ -208,6 +253,7 @@ public partial class Main : Node3D
             _hud.Toast($"Shot ignored: {reason}", 5);
             return;
         }
+        if (InCourse) { HandleCourseShot(shot); return; }
         var launch = shot.ToLaunchData();
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var result = _sim.Simulate(launch, _world.Ground, Coords.ToPhysics(TeeBallPosition()));
@@ -235,11 +281,12 @@ public partial class Main : Node3D
     private void OnBallFinished()
     {
         if (_current != null) _hud.ShowResult(_current);
+        if (InCourse) OnCourseBallFinished();
         if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--snap-after-shot") >= 0)
             GetTree().CreateTimer(1.0).Timeout += () => SaveScreenshot("user://screenshots/last_shot.png");
     }
 
-    private bool ReadyForShot => !_ball.Playing || _ball.PlayTime > 1.0;
+    private bool ReadyForShot => InCourse ? !CourseBusy : !_ball.Playing || _ball.PlayTime > 1.0;
 
     // ---------------------------------------------------------------- HUD wiring
 
@@ -252,6 +299,7 @@ public partial class Main : Node3D
             _hub?.SetPlayer(_settings.RightHanded, code);
             _hud.SetClub(code);
             _hud.SetShots(_shots, code);
+            if (InCourse && !CourseBusy) PlaceBallForShot(reaim: false);
         };
         _hud.SimulatorShot += s => _pending.Enqueue(s);
         _hud.ReplayRequested += i => { if (i >= 0 && i < _shots.Count) PlayRecord(_shots[i], 1.0); };
@@ -284,12 +332,30 @@ public partial class Main : Node3D
         _hud.FpsToggled += on => { _settings.ShowFps = on; _settings.Save(); };
         _hud.E6Toggled += on => { _settings.E6Enabled = on; _settings.Save(); StartInput(); RefreshConnections(); };
         _hud.NetworkToggled += on => { _settings.AllowNetwork = on; _settings.Save(); StartInput(); RefreshConnections(); };
+        _hud.MenuResume += () => _hud.HideMenu();
+        _hud.MenuQuit += () => GetTree().Quit();
+        _hud.MenuRange += () =>
+        {
+            if (!InCourse) { _hud.HideMenu(); return; }
+            CourseId = null;
+            GetTree().ReloadCurrentScene();
+        };
+        _hud.MenuPlay += (id, tees, hole) =>
+        {
+            CourseId = id;
+            Tees = tees;
+            StartHole = hole;
+            GetTree().ReloadCurrentScene();
+        };
         _hud.ClearSession += () => { _shots.Clear(); _ball.ClearMarkers(); _hud.SetShots(_shots, _settings.Club); };
     }
 
     public override void _UnhandledInput(Godot.InputEvent e)
     {
-        if (e is not InputEventKey { Pressed: true, Echo: false } k) return;
+        if (e is not InputEventKey { Pressed: true } k) return;
+        if (_hud.MenuOpen && k.Keycode != Key.Escape) return;
+        if (InCourse && CourseKey(k)) { GetViewport().SetInputAsHandled(); return; }
+        if (k.Echo) return;
         switch (k.Keycode)
         {
             case Key.Space:
@@ -321,7 +387,9 @@ public partial class Main : Node3D
                 _hud.ToggleSettings();
                 break;
             case Key.Escape:
-                _hud.CloseSettings();
+                if (_hud.SettingsOpen) _hud.CloseSettings();
+                else if (_hud.MenuOpen) _hud.HideMenu();
+                else _hud.ShowMenu(canResume: true);
                 break;
             case Key.H:
                 _hudHidden = !_hudHidden;
@@ -344,6 +412,7 @@ public partial class Main : Node3D
                 _hud.SetClub(code);
                 _hud.SetShots(_shots, code);
                 _hud.Toast(Clubs.Get(code).Name, 1.2);
+                if (InCourse && !CourseBusy) PlaceBallForShot(reaim: false);
                 break;
             default:
                 return;
@@ -352,6 +421,7 @@ public partial class Main : Node3D
     }
 
     private bool _hudHidden;
+    private static bool _menuShown;
 
     public string SaveScreenshot(string? path)
     {
@@ -369,6 +439,7 @@ public partial class Main : Node3D
     public override void _Process(double delta)
     {
         DrainInput();
+        if (InCourse) TickCourse(delta);
         if (_pending.Count > 0 && ReadyForShot) HandleShot(_pending.Dequeue());
 
         if (_current != null && !_carryShown && _ball.Shot == _current.Result && _ball.TimeToLanding <= 0)
@@ -405,7 +476,7 @@ public partial class Main : Node3D
     internal CameraRig Cam => _cam;
     internal Hud HudLayer => _hud;
     internal void QueueShot(ShotData s) => _pending.Enqueue(s);
-    internal bool BallBusy => _ball.Playing || _pending.Count > 0;
+    internal bool BallBusy => _ball.Playing || _pending.Count > 0 || (InCourse && CourseBusy);
 }
 
 /// <summary>First launch: measure a few seconds at Medium and pick the preset this PC can hold at 60 fps.</summary>

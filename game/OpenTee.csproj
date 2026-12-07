@@ -5,6 +5,10 @@
     <RootNamespace>OpenTee.Game</RootNamespace>
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
+    <!-- Shot simulation runs on the main thread when a shot arrives: compile its loops fully optimised
+         from the first call instead of starting in quick (unoptimised) JIT. -->
+    <Optimize>true</Optimize>
+    <TieredCompilationQuickJitForLoops>false</TieredCompilationQuickJitForLoops>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\src\OpenTee.Physics\OpenTee.Physics.csproj" />

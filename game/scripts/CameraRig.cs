@@ -16,6 +16,10 @@ public partial class CameraRig : Node3D
     public CameraMode Mode { get; set; } = CameraMode.Auto;
     public BallView Ball { get; set; } = null!;
     public Vector3 TeePosition { get; set; }
+    /// <summary>Horizontal unit vector the player is aiming along (Godot frame).</summary>
+    public Vector3 AimDir { get; set; } = Coords.Forward;
+    /// <summary>Low camera close behind the ball, for putts.</summary>
+    public bool Putting { get; set; }
     public Func<double, double, double> GroundHeight { get; set; } = (_, _) => 0;
 
     private Vector3 _pos, _look;
@@ -48,7 +52,7 @@ public partial class CameraRig : Node3D
         // Landing camera: beyond and to the side of the landing spot, looking back up the flight line.
         Vector3 land = Ball.LandingPoint;
         Vector3 dir = new Vector3(land.X - TeePosition.X, 0, land.Z - TeePosition.Z);
-        if (dir.LengthSquared() < 1) dir = Coords.Forward;
+        if (dir.LengthSquared() < 1) dir = AimDir;
         dir = dir.Normalized();
         Vector3 right = dir.Cross(Vector3.Up).Normalized();
         float carry = new Vector2(land.X - TeePosition.X, land.Z - TeePosition.Z).Length();
@@ -60,8 +64,23 @@ public partial class CameraRig : Node3D
     }
 
     // Behind the ball at eye height, tilted down so the ball and mat sit above the numbers bar.
-    private Vector3 TeeCamPos() => TeePosition + new Vector3(0.0f, 1.5f, 4.2f);
-    private Vector3 TeeLookTarget() => TeePosition + new Vector3(0, 0.0f, -30f);
+    private Vector3 TeeCamPos()
+    {
+        Vector3 p = Putting ? TeePosition - AimDir * 2.6f + new Vector3(0, 1.15f, 0) : TeePosition - AimDir * 4.2f + new Vector3(0, 1.5f, 0);
+        var ph = Coords.ToPhysics(p);
+        p.Y = Math.Max(p.Y, (float)GroundHeight(ph.X, ph.Z) + (Putting ? 0.7f : 1.1f));
+        return p;
+    }
+
+    private Vector3 TeeLookTarget()
+    {
+        if (Putting) return TeePosition + AimDir * 7f - new Vector3(0, 0.3f, 0);
+        var t = TeePosition + AimDir * 30f;
+        var ph = Coords.ToPhysics(t);
+        // Look over rising ground ahead rather than into it.
+        t.Y = Math.Max(TeePosition.Y, (float)GroundHeight(ph.X, ph.Z) + 1.0f);
+        return t;
+    }
 
     public override void _Process(double delta)
     {
@@ -194,7 +213,9 @@ public partial class CameraRig : Node3D
     public void FlyoverPose(float t)
     {
         float a = t * 0.35f;
-        var centre = TeePosition + new Vector3(0, 0, -160);
+        var centre = TeePosition + AimDir * 160f;
+        var cph = Coords.ToPhysics(centre);
+        centre.Y = (float)GroundHeight(cph.X, cph.Z);
         _pos = centre + new Vector3(Mathf.Sin(a) * 190f, 45f + Mathf.Sin(t * 0.5f) * 15f, Mathf.Cos(a) * 190f);
         Camera.LookAtFromPosition(_pos, centre + new Vector3(0, 5, 0), Vector3.Up);
         _look = centre;

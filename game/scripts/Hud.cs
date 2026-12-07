@@ -52,6 +52,7 @@ public partial class Hud : CanvasLayer
         Layer = 10;
         BuildTheme();
         var root = new Control { Theme = _theme, MouseFilter = Control.MouseFilterEnum.Ignore };
+        _root = root;
         root.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         AddChild(root);
 
@@ -139,7 +140,8 @@ public partial class Hud : CanvasLayer
         brand.AddChild(L("Tee", 26, Accent, true));
         h.AddChild(brand);
         var sep = new VSeparator(); h.AddChild(sep);
-        h.AddChild(L("Driving Range", 20, Muted));
+        _modeLabel = L("Driving Range", 20, Muted);
+        h.AddChild(_modeLabel);
         _club = new OptionButton { FocusMode = Control.FocusModeEnum.None };
         _club.AddThemeFontSizeOverride("font_size", 20);
         foreach (var c in Clubs.All) _club.AddItem(c.Name);
@@ -313,6 +315,7 @@ public partial class Hud : CanvasLayer
     private void BuildShotList(Control root)
     {
         var p = Panel();
+        _shotPanel = p;
         Pin(p, 1, 0.5f, new Vector2(-24, -60), Control.GrowDirection.Begin, Control.GrowDirection.Both);
         p.CustomMinimumSize = new Vector2(330, 0);
         root.AddChild(p);
@@ -512,7 +515,7 @@ public partial class Hud : CanvasLayer
     public void SyncSettings(GameSettings s, string adapter)
     {
         foreach (var (p, b) in _presetButtons) b.SetPressedNoSignal(p == s.Preset);
-        float scale = s.RenderScale > 0 ? s.RenderScale : Graphics.Specs[s.Preset].RenderScale;
+        float scale = s.RenderScale > 0 ? s.RenderScale : Graphics.DefaultScale(s.Preset);
         _scale.SetValueNoSignal(scale);
         _scaleLabel.Text = $"{scale * 100:0}%";
         _imperial.SetPressedNoSignal(s.Imperial);
@@ -547,6 +550,7 @@ public partial class Hud : CanvasLayer
     private void BuildHints(Control root)
     {
         var l = L("Space hit · R replay · C camera · F free cam · Tab simulator · 1–9 clubs · G settings · F11 fullscreen", 13, new Color(1, 1, 1, 0.55f));
+        _hints = l;
         Pin(l, 0, 1, new Vector2(24, -16), Control.GrowDirection.End, Control.GrowDirection.Begin);
         root.AddChild(l);
     }

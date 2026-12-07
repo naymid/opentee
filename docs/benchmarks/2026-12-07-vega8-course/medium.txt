@@ -1,0 +1,16 @@
+OpenTee benchmark · 2026-12-06 23:58
+Preset:      Medium
+GPU:         AMD Radeon(TM) Vega 8 Graphics  (IntegratedGpu), forward_plus
+CPU:         AMD Ryzen 5 3500U with Radeon Vega Mobile Gfx (8 threads)
+Resolution:  1920x1080, 3D render scale 77% (Fsr)
+Frames:      2139 over 55.2 s (after 4 s warm-up), 5 shots, 12 screenshot frames excluded
+Average:     38.7 fps (25.83 ms)
+1% low:      24.6 fps
+Frame time:  median 25.00 ms · p95 35.00 ms · p99 38.33 ms · worst 62.76 ms
+GPU render:  23.74 ms avg · CPU render 1.86 ms avg
+Holds 60:    no
+Screenshots:
+  medium_1.png
+  medium_2.png
+  medium_3.png
+  medium_4.png
