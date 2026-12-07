@@ -65,7 +65,7 @@ public partial class Main : Node3D
                 Graphics.RestartInto(GetTree(), forced);
                 return;
             }
-            _settings = new GameSettings { Preset = forced, PresetChosen = true, Imperial = _settings.Imperial, Camera = _settings.Camera };
+            _settings = new GameSettings { Preset = forced, PresetChosen = true, Imperial = _settings.Imperial, Camera = _settings.Camera, LastRound = _settings.LastRound };
         }
         else if (Graphics.NeedsRestart(_settings.Preset) && _settings.PresetChosen && !OS.GetCmdlineArgs().Contains("--rendering-method"))
         {
@@ -103,6 +103,7 @@ public partial class Main : Node3D
         if (ci >= 0 && ci + 1 < user.Length && Enum.TryParse<CameraMode>(user[ci + 1], true, out var cm)) _cam.Mode = cm; // session only, for tests
         _hud.SetCameraMode(_cam.Mode);
         if (_course != null) StartRound();
+        else InitPractice(user);
         Graphics.OnCourse = _course != null;
 
         Graphics.Apply(_settings.Preset, GetViewport(), _world, _settings.RenderScale);
@@ -124,8 +125,16 @@ public partial class Main : Node3D
         }
         RefreshConnections();
         ApplyDebugView(user);
-        bool scripted = _bench != null || user.Contains("--view") || user.Contains("--autoplay") || user.Contains("--range") || user.Contains("--course");
+        bool scripted = _bench != null || user.Contains("--view") || user.Contains("--autoplay") || user.Contains("--range") || user.Contains("--course") || user.Contains("--practice");
         if (!_menuShown && !scripted) _hud.ShowMenu(canResume: false);
+        // --setup [COURSE]: opens the round setup screen (for screenshots).
+        int su = Array.IndexOf(user, "--setup");
+        if (su >= 0 && !_menuShown)
+        {
+            _hud.ShowMenu(canResume: false);
+            string? id = su + 1 < user.Length && !user[su + 1].StartsWith("--", StringComparison.Ordinal) ? user[su + 1] : _hud.MenuSelectedCourse;
+            if (id != null) _hud.OpenSetup(id, Setup ?? _settings.LastRound, Tees);
+        }
         _menuShown = true;
         GD.Print($"OpenTee {(_course != null ? _course.Info.Name : "range")} ready. {Graphics.AdapterSummary()}, preset {_settings.Preset}");
     }
@@ -293,6 +302,7 @@ public partial class Main : Node3D
         _shots.Add(rec);
         if (_bench == null) ShotLog.Append(rec);
         PlayRecord(rec, 1.0);
+        PracticeShot(rec);
         _hud.SetShots(_shots, _settings.Club);
         const double yd = 0.9144;
         GD.Print($"Shot {rec.Number} via {shot.Source} {shot.DeviceId}: {shot.BallSpeedMps / 0.44704:0.0} mph, {shot.VerticalLaunchDeg:0.0}° up, {shot.TotalSpinRpm:0} rpm, axis {shot.SpinAxisDeg:0.0} → carry {result.Carry / yd:0.0} yd, total {result.Total / yd:0.0} yd, side {result.TotalSide / yd:0.0} yd (sim {simMs:0.0} ms)");
@@ -305,6 +315,7 @@ public partial class Main : Node3D
         _ball.Play(rec.Result, TracerColor(rec), speed);
         _cam.OnShotStarted();
         _hud.ShowLaunch(rec.Data);
+        _hud.TagShot(rec.Player);
     }
 
     private static Color TracerColor(ShotRecord r) => r.Data.Source == InputSource.Simulator ? new Color(1.0f, 0.42f, 0.05f) : new Color(0.95f, 0.12f, 0.08f);
@@ -313,6 +324,7 @@ public partial class Main : Node3D
     {
         if (_current != null) _hud.ShowResult(_current);
         if (InCourse) OnCourseBallFinished();
+        else OnPracticeBallFinished();
         if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--snap-after-shot") >= 0)
             GetTree().CreateTimer(1.0).Timeout += () => SaveScreenshot("user://screenshots/last_shot.png");
     }
@@ -379,7 +391,15 @@ public partial class Main : Node3D
         _hud.MenuQuit += () => GetTree().Quit();
         _hud.MenuRange += () =>
         {
-            if (!InCourse) { _hud.HideMenu(); return; }
+            if (!InCourse) { StopPractice(); _hud.HideMenu(); return; }
+            Practice = null;
+            CourseId = null;
+            GetTree().ReloadCurrentScene();
+        };
+        _hud.MenuPractice += kind =>
+        {
+            if (!InCourse) { _hud.HideMenu(); StartPractice(kind); return; }
+            Practice = kind;
             CourseId = null;
             GetTree().ReloadCurrentScene();
         };
@@ -388,6 +408,18 @@ public partial class Main : Node3D
             CourseId = id;
             Tees = tees;
             StartHole = hole;
+            Setup = null; // "Tee off" is always a solo stroke-play round
+            GetTree().ReloadCurrentScene();
+        };
+        _hud.MenuSetup += (id, tees) => _hud.OpenSetup(id, _settings.LastRound, tees);
+        _hud.SetupStart += (id, setup) =>
+        {
+            _settings.LastRound = setup;
+            _settings.Save();
+            CourseId = id;
+            Setup = setup;
+            Tees = Enum.TryParse<TeeSet>(setup.Players[0].Tees, true, out var t) ? t : TeeSet.Back;
+            StartHole = 1;
             GetTree().ReloadCurrentScene();
         };
         _hud.ClearSession += () => { _shots.Clear(); _ball.ClearMarkers(); _hud.SetShots(_shots, _settings.Club); };
@@ -398,6 +430,7 @@ public partial class Main : Node3D
         if (e is not InputEventKey { Pressed: true } k) return;
         if (_hud.MenuOpen && k.Keycode != Key.Escape) return;
         if (InCourse && CourseKey(k)) { GetViewport().SetInputAsHandled(); return; }
+        if (!InCourse && PracticeKey(k)) { GetViewport().SetInputAsHandled(); return; }
         if (k.Echo) return;
         switch (k.Keycode)
         {
@@ -429,6 +462,7 @@ public partial class Main : Node3D
                 break;
             case Key.Escape:
                 if (_hud.SettingsOpen) _hud.CloseSettings();
+                else if (_hud.SetupOpen) _hud.CloseSetup();
                 else if (_hud.MenuOpen) _hud.HideMenu();
                 else _hud.ShowMenu(canResume: true);
                 break;
@@ -482,6 +516,7 @@ public partial class Main : Node3D
         if (_hud == null) return; // _Ready returned early to restart into another renderer
         DrainInput();
         if (InCourse) TickCourse(delta);
+        else TickPractice(delta);
         if (_pending.Count > 0 && ReadyForShot) HandleShot(_pending.Dequeue());
 
         if (_current != null && !_carryShown && _ball.Shot == _current.Result && _ball.TimeToLanding <= 0)

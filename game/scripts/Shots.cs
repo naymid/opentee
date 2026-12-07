@@ -8,7 +8,8 @@ using OpenTee.Physics;
 
 namespace OpenTee.Game;
 
-public sealed record ShotRecord(int Number, string Club, ShotData Data, ShotResult Result, DateTime Time);
+/// <summary>One shot; <paramref name="Player"/> is who hit it in a multi-player round (empty when playing alone).</summary>
+public sealed record ShotRecord(int Number, string Club, ShotData Data, ShotResult Result, DateTime Time, string Player = "");
 
 public sealed record Club(string Code, string Name, double SpeedMph, double Vla, double Spin);
 

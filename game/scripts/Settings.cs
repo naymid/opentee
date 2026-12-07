@@ -23,6 +23,8 @@ public sealed class GameSettings
     public bool AllowNetwork { get; set; }
     /// <summary>Shot camera: Auto (tee view, then a cut to the landing), Tee, Follow (chases the ball) or Landing.</summary>
     public CameraMode Camera { get; set; } = CameraMode.Auto;
+    /// <summary>Players and options of the last round started from the setup screen (null until one is); fills the screen next time.</summary>
+    public OpenTee.Rules.RoundSetup? LastRound { get; set; }
 
     private static string FilePath => ProjectSettings.GlobalizePath("user://settings.json");
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };

@@ -39,12 +39,21 @@ public sealed class CourseRound
     private Vec3 _previousBall;
     private bool _previousOnTee;
 
-    public CourseRound(CourseInfo info, CourseGround ground, TeeSet tees, int startHole = 1, int pinSeed = -1)
+    /// <summary>Holes in this round, in playing order (all of them, or a nine).</summary>
+    public IReadOnlyList<int> HoleOrder { get; }
+
+    /// <summary>
+    /// <paramref name="holeOrder"/> limits the round to some holes in a given order (a nine); null plays every
+    /// hole, starting at <paramref name="startHole"/> and wrapping round.
+    /// </summary>
+    public CourseRound(CourseInfo info, CourseGround ground, TeeSet tees, int startHole = 1, int pinSeed = -1, IReadOnlyList<int>? holeOrder = null)
     {
         Info = info;
         Ground = ground;
         Tees = tees;
         Scores = new int[info.Holes.Count];
+        HoleOrder = holeOrder is { Count: > 0 } ? holeOrder : Enumerable.Range(0, info.Holes.Count).ToArray();
+        if (holeOrder is { Count: > 0 }) startHole = holeOrder[0] + 1;
         // Pin of the day: the same for everyone on a given date unless a seed is given.
         int seed = pinSeed >= 0 ? pinSeed : DateTime.Now.DayOfYear;
         Pins = info.Holes.Select((h, i) =>
@@ -57,7 +66,7 @@ public sealed class CourseRound
     }
 
     public (double X, double Z) Pin => Pins[HoleIndex];
-    public bool RoundOver => Scores.All(s => s > 0);
+    public bool RoundOver => HoleOrder.All(i => Scores[i] > 0);
     public int ToPar => Scores.Select((s, i) => s > 0 ? s - Info.Holes[i].Par : 0).Sum();
     public int TotalStrokes => Scores.Sum();
 
@@ -76,12 +85,38 @@ public sealed class CourseRound
     /// <summary>The next hole not yet finished after this one, or −1 when the round is complete.</summary>
     public int NextHole()
     {
-        for (int k = 1; k <= Scores.Length; k++)
+        int at = Math.Max(0, IndexOf(HoleOrder, HoleIndex));
+        for (int k = 1; k <= HoleOrder.Count; k++)
         {
-            int i = (HoleIndex + k) % Scores.Length;
+            int i = HoleOrder[(at + k) % HoleOrder.Count];
             if (Scores[i] == 0) return i;
         }
         return -1;
+    }
+
+    private static int IndexOf(IReadOnlyList<int> list, int v)
+    {
+        for (int i = 0; i < list.Count; i++) if (list[i] == v) return i;
+        return -1;
+    }
+
+    // ---------------------------------------------------------------- snapshots (mulligans, scramble)
+
+    /// <summary>Everything a stroke can change on the current hole.</summary>
+    public readonly record struct Snapshot(int Strokes, Vec3 Ball, bool OnTee, bool HoleDone, int Score, Vec3 PreviousBall, bool PreviousOnTee);
+
+    public Snapshot Save() => new(Strokes, Ball, OnTee, HoleDone, Scores[HoleIndex], _previousBall, _previousOnTee);
+
+    /// <summary>Puts the hole back exactly as it was when <paramref name="s"/> was saved (same hole only).</summary>
+    public void Restore(Snapshot s)
+    {
+        Strokes = s.Strokes;
+        Ball = s.Ball;
+        OnTee = s.OnTee;
+        HoleDone = s.HoleDone;
+        Scores[HoleIndex] = s.Score;
+        _previousBall = s.PreviousBall;
+        _previousOnTee = s.PreviousOnTee;
     }
 
     public Vec3 OnGround(double x, double z) => new(x, Ground.HeightAt(x, z), z);

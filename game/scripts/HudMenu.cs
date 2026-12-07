@@ -9,9 +9,13 @@ namespace OpenTee.Game;
 public partial class Hud
 {
     public event Action? MenuRange;
+    /// <summary>A practice game on the range: closest to the pin or long drive.</summary>
+    public event Action<OpenTee.Rules.PracticeKind>? MenuPractice;
     public event Action<string, TeeSet, int>? MenuPlay;
     public event Action? MenuQuit;
     public event Action? MenuResume;
+    /// <summary>The course list's "Players &amp; format" button: course id and the tees picked in the list.</summary>
+    public event Action<string, TeeSet>? MenuSetup;
 
     private Control? _menu;
     private VBoxContainer _menuCourses = null!;
@@ -23,7 +27,7 @@ public partial class Hud
     private List<CourseInfo> _menuList = new();
     private readonly Dictionary<string, PanelContainer> _menuCards = new();
 
-    public bool MenuOpen => _menu?.Visible == true;
+    public bool MenuOpen => _menu?.Visible == true || SetupOpen;
 
     public void ShowMenu(bool canResume)
     {
@@ -32,7 +36,14 @@ public partial class Hud
         _menu.Visible = true;
     }
 
-    public void HideMenu() { if (_menu != null) _menu.Visible = false; }
+    public void HideMenu()
+    {
+        if (_menu != null) _menu.Visible = false;
+        if (_setup != null) _setup.Visible = false;
+    }
+
+    /// <summary>Course id picked in the list (for --setup).</summary>
+    public string? MenuSelectedCourse => _menuSelected;
 
     private Control BuildMenu()
     {
@@ -62,6 +73,11 @@ public partial class Hud
         _menuResume = MenuButton("Resume", () => MenuResume?.Invoke());
         left.AddChild(_menuResume);
         left.AddChild(MenuButton("Driving range", () => MenuRange?.Invoke()));
+        var practice = new HBoxContainer();
+        practice.AddThemeConstantOverride("separation", 8);
+        practice.AddChild(SmallButton("Closest to the pin", () => MenuPractice?.Invoke(OpenTee.Rules.PracticeKind.ClosestToPin)));
+        practice.AddChild(SmallButton("Long drive", () => MenuPractice?.Invoke(OpenTee.Rules.PracticeKind.LongDrive)));
+        left.AddChild(practice);
         left.AddChild(MenuButton("Settings", () => { HideMenu(); ToggleSettings(); }));
         left.AddChild(new Control { SizeFlagsVertical = Control.SizeFlags.ExpandFill });
         left.AddChild(MenuButton("Quit", () => MenuQuit?.Invoke()));
@@ -113,6 +129,23 @@ public partial class Hud
         play.CustomMinimumSize = new Vector2(180, 52);
         play.AddThemeColorOverride("font_color", Accent);
         opts.AddChild(play);
+
+        // Friends and other formats: an extra step, so a solo round still starts from "Tee off" (or a double-click).
+        var multi = new HBoxContainer();
+        multi.AddThemeConstantOverride("separation", 14);
+        right.AddChild(multi);
+        var multiInfo = L("Up to 4 players on one launch monitor · stroke, match, Stableford, skins, scramble, best ball", 14, Muted);
+        multiInfo.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        multiInfo.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+        multiInfo.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        multi.AddChild(multiInfo);
+        var setup = MenuButton("Players & format…", () =>
+        {
+            if (_menuSelected != null) MenuSetup?.Invoke(_menuSelected, (TeeSet)_menuTees.Selected);
+        });
+        setup.CustomMinimumSize = new Vector2(260, 46);
+        setup.Alignment = HorizontalAlignment.Center;
+        multi.AddChild(setup);
 
         FillCourseList();
         _menu = dim;

@@ -90,6 +90,8 @@ public partial class HoleMap : Control
         _holeLine.Add(ToMap(hole.Green.X, hole.Green.Z));
         _pin = ToMap(pin.X, pin.Z);
         _shots.Clear();
+        _shotColors.Clear();
+        _others.Clear();
         _live = Array.Empty<Vector2>();
         _ball = _tee;
         _aim = null;
@@ -112,15 +114,36 @@ public partial class HoleMap : Control
         QueueRedraw();
     }
 
-    /// <summary>Keeps a finished shot's ground track on the map until the hole changes.</summary>
-    public void AddShot(IReadOnlyList<TrajectoryPoint> traj)
+    /// <summary>Keeps a finished shot's ground track on the map until the hole changes (in the player's colour when given).</summary>
+    public void AddShot(IReadOnlyList<TrajectoryPoint> traj, Color? color = null)
     {
         var pts = new List<Vec3>(traj.Count);
         foreach (var p in traj) pts.Add(p.Position);
         _shots.Add(Track(pts));
+        _shotColors.Add(color ?? Accent);
         _live = Array.Empty<Vector2>();
         QueueRedraw();
     }
+
+    /// <summary>Takes the last shot's track off the map (a mulligan).</summary>
+    public void RemoveLastShot()
+    {
+        if (_shots.Count == 0) return;
+        _shots.RemoveAt(_shots.Count - 1);
+        _shotColors.RemoveAt(_shotColors.Count - 1);
+        QueueRedraw();
+    }
+
+    /// <summary>Other players' balls on the hole, as coloured dots.</summary>
+    public void SetOthers(IReadOnlyList<(double X, double Z, Color Color)> balls)
+    {
+        _others.Clear();
+        foreach (var b in balls) _others.Add((ToMap(b.X, b.Z), b.Color));
+        QueueRedraw();
+    }
+
+    private readonly List<Color> _shotColors = new();
+    private readonly List<(Vector2 At, Color Color)> _others = new();
 
     private Vector2[] Track(IReadOnlyList<Vec3> pts)
     {
@@ -253,8 +276,8 @@ public partial class HoleMap : Control
         DrawRect(new Rect2(_tee - new Vector2(3, 3), new Vector2(6, 6)), new Color(1, 1, 1, 0.9f));
 
         // Every shot on this hole, oldest first.
-        foreach (var s in _shots) Track(s, 0.9f);
-        if (_live.Length > 1) Track(_live, 1f);
+        for (int i = 0; i < _shots.Count; i++) Track(_shots[i], 0.9f, _shotColors[i]);
+        if (_live.Length > 1) Track(_live, 1f, Accent);
 
         if (_ball.HasValue && _aim.HasValue)
         {
@@ -268,6 +291,12 @@ public partial class HoleMap : Control
         DrawColoredPolygon(new[] { pole, pole + new Vector2(9, 3.5f), pole + new Vector2(0, 7) }, Accent);
         DrawCircle(_pin, 2.4f, Colors.White);
 
+        foreach (var (at, color) in _others)
+        {
+            DrawCircle(at, 4.2f, new Color(0, 0, 0, 0.6f));
+            DrawCircle(at, 3.0f, color);
+        }
+
         if (_ball.HasValue)
         {
             DrawCircle(_ball.Value, 4.6f, new Color(0, 0, 0, 0.6f));
@@ -279,11 +308,11 @@ public partial class HoleMap : Control
         DrawRect(new Rect2(0, 0, 3, size.Y), Accent);
     }
 
-    private void Track(Vector2[] pts, float alpha)
+    private void Track(Vector2[] pts, float alpha, Color color)
     {
         if (pts.Length < 2) return;
         DrawPolyline(pts, new Color(0, 0, 0, 0.45f * alpha), 3.6f, true);
-        DrawPolyline(pts, new Color(Accent, alpha), 2f, true);
-        DrawCircle(pts[^1], 2.2f, new Color(Accent, alpha));
+        DrawPolyline(pts, new Color(color, alpha), 2f, true);
+        DrawCircle(pts[^1], 2.2f, new Color(color, alpha));
     }
 }
