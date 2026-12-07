@@ -17,11 +17,11 @@
 </p>
 
 <p align="center">
-  <img src="docs/media/hero.webp" alt="A drive on hole 4 of Cormorant Bluffs: the tracer climbs over the 477-yard pin marker while carry and total count up" width="100%">
+  <img src="docs/media/hero.gif" alt="A drive on hole 4 of Cormorant Bluffs: the tracer climbs over the 477-yard pin marker while carry and total count up" width="100%">
 </p>
 
 <p align="center">
-  <a href="https://naymid.github.io/opentee/clip.html"><b>▶ Watch the full clip</b></a> · Ultra preset, 60 fps, a drive on hole 4
+  <a href="https://naymid.github.io/opentee/clip.html"><b>▶ Full quality, 60 fps</b></a> · a drive on hole 4, Ultra preset
 </p>
 
 ---
