@@ -60,7 +60,7 @@ so anyone can read how a shot is calculated, fix it, or add a course.
     </td>
     <td width="50%" valign="top">
       <h3>Course play</h3>
-      Five 18-hole courses, stroke play from three tee sets, starting on any hole. Lies change the shot. Water drops, out of bounds,
+      Five 18-hole courses, stroke play from three tee sets, starting on any hole. A map of the hole in the corner tracks every shot. Lies change the shot. Water drops, out of bounds,
       gimmes and pick-ups follow the rules. Putt with a launch monitor or the keyboard.
     </td>
   </tr>
@@ -234,10 +234,10 @@ Or open `game/project.godot` in the Godot editor and press **F5**.
 | **← / →** | | Aim |
 | **↑ / ↓** | | Putt length |
 | **R** / **Shift+R** | Replay / slow replay | Replay |
-| **C** / **F** | Camera / free camera | Camera / free camera |
+| **C** / **F** | Camera (broadcast, follow ball, tee, landing) / free camera | Same |
 | **Tab** | Shot simulator | Shot simulator |
 | **1–9** | Clubs | |
-| **S** / **N** / **T** | | Scorecard / next hole / auto club |
+| **S** / **M** / **N** / **T** | | Scorecard / hole map / next hole / auto club |
 | **G** · **H** · **F11** · **F12** | Settings · hide HUD · fullscreen · screenshot | Same |
 | **Esc** | Menu | Menu |
 

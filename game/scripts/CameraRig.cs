@@ -28,6 +28,7 @@ public partial class CameraRig : Node3D
     private Vector3 _pos, _look;
     private bool _landingCut;
     private Vector3 _landingCamPos;
+    private Vector3 _followDir = Coords.Forward;
     private float _restTimer;
     private float _yaw, _pitch, _flySpeed = 25f;
     private bool _dragging;
@@ -57,6 +58,7 @@ public partial class CameraRig : Node3D
         Vector3 dir = new Vector3(land.X - TeePosition.X, 0, land.Z - TeePosition.Z);
         if (dir.LengthSquared() < 1) dir = AimDir;
         dir = dir.Normalized();
+        _followDir = dir;
         Vector3 right = dir.Cross(Vector3.Up).Normalized();
         float carry = new Vector2(land.X - TeePosition.X, land.Z - TeePosition.Z).Length();
         float back = Math.Clamp(carry * 0.16f, 10f, 38f);
@@ -125,12 +127,16 @@ public partial class CameraRig : Node3D
             case CameraMode.Follow:
                 if (Ball.Shot == null) goto case CameraMode.Tee;
                 {
-                    Vector3 dir = Ball.TravelDirection;
-                    targetPos = ball - dir * 9f + new Vector3(0, 2.6f, 0);
+                    // Chase the ball from just behind and above it, all the way to where it stops. The heading turns
+                    // with a curving ball but ignores a reversal (backspin pulling a wedge back), so the view never flips.
+                    Vector3 td = Ball.TravelDirection;
+                    if (td.Dot(_followDir) > -0.2f) _followDir = _followDir.Lerp(td, Smooth(dt, 2.5f)).Normalized();
+                    Vector3 dir = _followDir;
+                    targetPos = ball - dir * 10f + new Vector3(0, 3.0f, 0);
                     var ph = Coords.ToPhysics(targetPos);
-                    targetPos.Y = Math.Max(targetPos.Y, (float)GroundHeight(ph.X, ph.Z) + 1.2f);
-                    targetLook = ball + dir * 6f;
-                    posLerp = Smooth(dt, 3.5f); lookLerp = Smooth(dt, 8f);
+                    targetPos.Y = Math.Max(targetPos.Y, (float)GroundHeight(ph.X, ph.Z) + 1.5f);
+                    targetLook = ball + dir * 10f + new Vector3(0, 1.4f, 0);
+                    posLerp = Smooth(dt, 9f); lookLerp = Smooth(dt, 16f);
                 }
                 break;
 

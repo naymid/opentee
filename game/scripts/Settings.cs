@@ -21,6 +21,8 @@ public sealed class GameSettings
     public string Club { get; set; } = "DR";
     public bool E6Enabled { get; set; }
     public bool AllowNetwork { get; set; }
+    /// <summary>Shot camera: Auto (tee view, then a cut to the landing), Tee, Follow (chases the ball) or Landing.</summary>
+    public CameraMode Camera { get; set; } = CameraMode.Auto;
 
     private static string FilePath => ProjectSettings.GlobalizePath("user://settings.json");
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };

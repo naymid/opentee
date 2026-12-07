@@ -23,6 +23,7 @@ public partial class Hud : CanvasLayer
     public event Action<bool>? NetworkToggled;
     public event Action<bool>? FpsToggled;
     public event Action? ClearSession;
+    public event Action<CameraMode>? CameraRequested;
 
     public UnitFormat Units { get; set; } = new();
     public bool SettingsOpen => _settings.Visible;
@@ -48,6 +49,7 @@ public partial class Hud : CanvasLayer
     private SpinBox _simSpeed = null!, _simVla = null!, _simHla = null!, _simSpin = null!, _simAxis = null!;
     private CheckBox _simRandom = null!;
     private readonly Dictionary<QualityPreset, Button> _presetButtons = new();
+    private readonly Dictionary<CameraMode, Button> _cameraButtons = new();
     private HSlider _scale = null!;
     private Label _scaleLabel = null!, _adapter = null!;
     private CheckBox _e6 = null!, _net = null!, _showFps = null!, _imperial = null!;
@@ -222,9 +224,18 @@ public partial class Hud : CanvasLayer
     }
 
     /// <summary>The camera name only flashes up when it changes; it doesn't need a permanent spot.</summary>
+    private static string CameraName(CameraMode m) => m switch
+    {
+        CameraMode.Auto => "Broadcast",
+        CameraMode.Follow => "Follow ball",
+        CameraMode.Tee => "From the tee",
+        CameraMode.Landing => "Landing",
+        _ => "Free",
+    };
+
     public void SetCameraMode(CameraMode m)
     {
-        if (_camMode.HasValue && _camMode != m) Toast($"Camera: {m}", 1.4);
+        if (_camMode.HasValue && _camMode != m) Toast($"Camera: {CameraName(m)}", 1.4);
         _camMode = m;
     }
 
@@ -644,6 +655,19 @@ public partial class Hud : CanvasLayer
         _showFps.Toggled += on => FpsToggled?.Invoke(on);
         v.AddChild(_showFps);
 
+        v.AddChild(L("Shot camera", 17, Accent, true));
+        var cams = new HBoxContainer();
+        cams.AddThemeConstantOverride("separation", 8);
+        v.AddChild(cams);
+        foreach (var (mode, text) in new[] { (CameraMode.Auto, "Broadcast"), (CameraMode.Follow, "Follow ball"), (CameraMode.Tee, "From the tee"), (CameraMode.Landing, "Landing") })
+        {
+            var b = new Button { Text = text, ToggleMode = true, FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(130, 40) };
+            b.Pressed += () => CameraRequested?.Invoke(mode);
+            cams.AddChild(b);
+            _cameraButtons[mode] = b;
+        }
+        v.AddChild(L("Broadcast watches from the tee and cuts to the landing. Follow ball chases the ball until it stops. C switches during play.", 13, Muted));
+
         v.AddChild(L("Launch monitor connections", 17, Accent, true));
         _connList = L("", 14, Muted);
         v.AddChild(_connList);
@@ -671,6 +695,7 @@ public partial class Hud : CanvasLayer
         _scaleLabel.Text = $"{scale * 100:0}%";
         _imperial.SetPressedNoSignal(s.Imperial);
         _showFps.SetPressedNoSignal(s.ShowFps);
+        foreach (var (m, b) in _cameraButtons) b.SetPressedNoSignal(m == s.Camera);
         _e6.SetPressedNoSignal(s.E6Enabled);
         _net.SetPressedNoSignal(s.AllowNetwork);
         _adapter.Text = $"Graphics: {adapter}";

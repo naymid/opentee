@@ -18,6 +18,9 @@ public partial class Hud
 
     public bool ScorecardOpen => _scorecard?.Visible == true;
 
+    /// <summary>Top-down map of the current hole, bottom left. Null until course play starts.</summary>
+    public HoleMap? HoleMap { get; private set; }
+
     /// <summary>Switches the HUD to course play: hole card instead of the range session list.</summary>
     public void EnterCourseMode(string courseName)
     {
@@ -25,11 +28,15 @@ public partial class Hud
         _shotPanel.Visible = false;
         _sim.Visible = false;  // a launch monitor drives course play; Tab opens the simulator
         _club.Visible = false; // the player picks the real club; the game only tracks one internally (putting view, connectors)
-        _hints.Text = "←/→ aim · ↑/↓ putt length · Tab simulator · S scorecard · N next hole · R replay · C camera · G settings";
+        _hints.Text = "←/→ aim · ↑/↓ putt length · Tab simulator · S scorecard · M map · N next hole · R replay · C camera · G settings";
         _hintTime = 12;
         BuildPinMarker();
         BuildHoleCard();
         BuildScorecard();
+        HoleMap = new HoleMap { Name = "HoleMap" };
+        // Under the launch numbers, the same width, bottom in line with the result strip.
+        Pin(HoleMap, 0, 1, new Vector2(28, -28), Control.GrowDirection.End, Control.GrowDirection.Begin);
+        _root.AddChild(HoleMap);
     }
 
     /// <summary>Top-left hole tab: gold hole number, then par, length and distance to the pin; a strip below for shot, lie and round.</summary>

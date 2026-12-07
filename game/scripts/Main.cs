@@ -65,7 +65,7 @@ public partial class Main : Node3D
                 Graphics.RestartInto(GetTree(), forced);
                 return;
             }
-            _settings = new GameSettings { Preset = forced, PresetChosen = true, Imperial = _settings.Imperial };
+            _settings = new GameSettings { Preset = forced, PresetChosen = true, Imperial = _settings.Imperial, Camera = _settings.Camera };
         }
         else if (Graphics.NeedsRestart(_settings.Preset) && _settings.PresetChosen && !OS.GetCmdlineArgs().Contains("--rendering-method"))
         {
@@ -98,6 +98,9 @@ public partial class Main : Node3D
         _hud.Units.Imperial = _settings.Imperial;
         WireHud();
         _hud.SetClub(_settings.Club);
+        if (_settings.Camera != CameraMode.Free) _cam.Mode = _settings.Camera;
+        int ci = Array.IndexOf(user, "--camera");
+        if (ci >= 0 && ci + 1 < user.Length && Enum.TryParse<CameraMode>(user[ci + 1], true, out var cm)) _cam.Mode = cm; // session only, for tests
         _hud.SetCameraMode(_cam.Mode);
         if (_course != null) StartRound();
         Graphics.OnCourse = _course != null;
@@ -318,6 +321,17 @@ public partial class Main : Node3D
 
     // ---------------------------------------------------------------- HUD wiring
 
+    /// <summary>Switches the shot camera and remembers it for next time.</summary>
+    private void SetCamera(CameraMode m)
+    {
+        _cam.Mode = m;
+        if (!_ball.Playing) _cam.ResetToTee();
+        _settings.Camera = m;
+        _settings.Save();
+        _hud.SetCameraMode(m);
+        _hud.SyncSettings(_settings, Graphics.AdapterSummary());
+    }
+
     private void WireHud()
     {
         _hud.ClubChanged += code =>
@@ -358,6 +372,7 @@ public partial class Main : Node3D
             _hud.SyncSettings(_settings, Graphics.AdapterSummary());
         };
         _hud.FpsToggled += on => { _settings.ShowFps = on; _settings.Save(); };
+        _hud.CameraRequested += m => SetCamera(m);
         _hud.E6Toggled += on => { _settings.E6Enabled = on; _settings.Save(); StartInput(); RefreshConnections(); };
         _hud.NetworkToggled += on => { _settings.AllowNetwork = on; _settings.Save(); StartInput(); RefreshConnections(); };
         _hud.MenuResume += () => _hud.HideMenu();
@@ -393,15 +408,13 @@ public partial class Main : Node3D
                 if (_current != null) PlayRecord(_current, k.ShiftPressed ? 0.35 : 1.0);
                 break;
             case Key.C:
-                _cam.Mode = _cam.Mode switch
+                SetCamera(_cam.Mode switch
                 {
-                    CameraMode.Auto => CameraMode.Tee,
-                    CameraMode.Tee => CameraMode.Follow,
-                    CameraMode.Follow => CameraMode.Landing,
+                    CameraMode.Auto => CameraMode.Follow,
+                    CameraMode.Follow => CameraMode.Tee,
+                    CameraMode.Tee => CameraMode.Landing,
                     _ => CameraMode.Auto,
-                };
-                if (_cam.Mode == CameraMode.Auto) _cam.ResetToTee();
-                _hud.SetCameraMode(_cam.Mode);
+                });
                 break;
             case Key.F:
                 if (_cam.Mode == CameraMode.Free) { _cam.Mode = CameraMode.Auto; _cam.ResetToTee(); }

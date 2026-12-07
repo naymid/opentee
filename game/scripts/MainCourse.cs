@@ -99,6 +99,8 @@ public partial class Main
         _ball.ClearMarkers();
         PlaceBallForShot(reaim: true);
         _course.ShowTeeMarkers(BallGodot(), _cam.AimDir, r.Tees);
+        _hud.HoleMap?.SetHole(r.Ground, r.Hole, r.Tees, r.Pin);
+        UpdateMapAim();
         var tee = r.Hole.Tee(r.Tees);
         _hud.Toast($"Hole {r.Hole.Number} · Par {r.Hole.Par} · {(_settings.Imperial ? tee.Yards : (int)Math.Round(tee.Yards * 0.9144))} {_hud.Units.DistUnit}", 4);
         UpdateScorecard();
@@ -136,6 +138,7 @@ public partial class Main
         _cam.Putting = r.OnGreen || _settings.Club == "PT";
         _cam.ViewDistance = (float)r.DistanceToPin;
         if (_cam.Mode != CameraMode.Free) _cam.ResetToTee();
+        _hud.HoleMap?.SetBall(r.Ball.X, r.Ball.Z);
         UpdateAimMarker();
         UpdateHoleCard();
     }
@@ -185,6 +188,8 @@ public partial class Main
         if (_bench == null) ShotLog.Append(rec);
         _replaying = false;
         _pendingOutcome = outcome;
+        _pendingTrack = result.Trajectory;
+        _hud.HoleMap?.SetAim(null);
         PlayRecord(rec, 1.0);
         _aimMarker!.Visible = false;
         const double yd = 0.9144;
@@ -192,6 +197,7 @@ public partial class Main
     }
 
     private StrokeOutcome? _pendingOutcome;
+    private IReadOnlyList<TrajectoryPoint>? _pendingTrack;
 
     private void OnCourseBallFinished()
     {
@@ -203,6 +209,8 @@ public partial class Main
         }
         var o = _pendingOutcome;
         _pendingOutcome = null;
+        if (_pendingTrack != null) _hud.HoleMap?.AddShot(_pendingTrack);
+        _pendingTrack = null;
         if (o == null) return;
         if (o.Message.Length > 0) _hud.Toast(o.Message, o.Kind is OutcomeKind.Holed or OutcomeKind.Gimme ? 4 : 3.5);
         UpdateScorecard();
@@ -260,6 +268,7 @@ public partial class Main
     {
         AutoplayTick();
         UpdatePinMarker();
+        UpdateHoleMap();
         if (_advanceIn > 0)
         {
             _advanceIn -= delta;
@@ -340,6 +349,9 @@ public partial class Main
                 if (!r.HoleDone) { r.PickUp(); _hud.Toast($"Picked up: {r.MaxScore}", 2.5); UpdateScorecard(); }
                 Advance();
                 return true;
+            case Key.M:
+                _mapHidden = !_mapHidden;
+                return true;
             case Key.T:
                 _autoClub = !_autoClub;
                 _hud.Toast(_autoClub ? "Auto club on" : "Auto club off", 2);
@@ -356,6 +368,7 @@ public partial class Main
 
     private void UpdateAimMarker()
     {
+        UpdateMapAim();
         if (_aimMarker == null || _round == null) return;
         var r = _round;
         bool putting = _settings.Club == "PT";
@@ -367,6 +380,35 @@ public partial class Main
         _aimMarker.Scale = new Vector3(size, 1, size);
         // Full shots: the player picks the club in real life, so only the distance marker over the pin shows.
         _aimMarker.Visible = putting;
+    }
+
+    private bool _mapHidden;
+    private readonly List<Vec3> _mapLive = new();
+
+    /// <summary>Per frame: hides the map behind menus, and follows the ball while a shot plays.</summary>
+    private void UpdateHoleMap()
+    {
+        var map = _hud.HoleMap;
+        var r = _round;
+        if (map == null || r == null) return;
+        map.Visible = !_mapHidden && !_hud.MenuOpen && !_hud.ScorecardOpen;
+        if (!map.Visible || !_ball.Playing) return;
+        _ball.TracerPoints(_tracerWorld);
+        _mapLive.Clear();
+        foreach (var w in _tracerWorld) _mapLive.Add(Coords.ToPhysics(w));
+        map.SetLive(_mapLive);
+        var b = Coords.ToPhysics(_ball.BallPosition);
+        map.SetBall(b.X, b.Z);
+    }
+
+    /// <summary>Map aim line: from the ball along the aim, as far as the pin (or the putt length).</summary>
+    private void UpdateMapAim()
+    {
+        var r = _round;
+        if (r == null || _hud.HoleMap == null || r.HoleDone || _ball.Playing) return;
+        double dist = _settings.Club == "PT" ? _puttM : r.DistanceToPin;
+        double a = _aimDeg * Math.PI / 180;
+        _hud.HoleMap.SetAim((r.Ball.X + Math.Cos(a) * dist, r.Ball.Z + Math.Sin(a) * dist));
     }
 
     private double _markerDistM, _markerRiseM;
