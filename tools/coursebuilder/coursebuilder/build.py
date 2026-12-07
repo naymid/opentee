@@ -156,6 +156,19 @@ class Builder:
         # Godot import settings only matter for packages that ship inside the game project.
         self.in_project = (ROOT / "game") in self.out.resolve().parents
 
+    def hole_selected(self, tags: dict) -> bool:
+        """holes_where picks one course's holes when several share an outline:
+        {"key": "golf:course:name", "match": "^Black$"} or {"key": "...", "exclude": "Par 3"} (regular expressions)."""
+        sel = self.cfg.get("holes_where")
+        if not sel:
+            return True
+        v = str(tags.get(sel["key"], ""))
+        if "match" in sel and not re.search(sel["match"], v):
+            return False
+        if "exclude" in sel and re.search(sel["exclude"], v):
+            return False
+        return True
+
     def log(self, msg: str):
         print(msg)
         self.report.append(msg)
@@ -168,6 +181,19 @@ class Builder:
         self.course = element_geom(el, self.fr)
         if self.course is None or self.course.is_empty or self.course.area < 10000:
             raise SystemExit("course outline could not be assembled")
+        if self.cfg.get("holes_where"):
+            # Several courses share one outline (36-hole clubs, park complexes): keep the ground around this
+            # course's holes. Holes of the other courses end up outside the boundary.
+            hd = sources.overpass(f"[out:json][timeout:180];{oc['type']}({oc['id']});map_to_area->.a;way(area.a)[golf=hole];out geom;")
+            lines = [element_geom(e, self.fr, area=False) for e in hd["elements"] if self.hole_selected(e.get("tags", {}))]
+            lines = [ln for ln in lines if isinstance(ln, LineString)]
+            if len(lines) < 18:
+                raise SystemExit(f"holes_where matched {len(lines)} hole lines, need 18")
+            corridor = self.cfg.get("hole_corridor_m", 80)
+            zone = unary_union([ln.buffer(corridor) for ln in lines]).buffer(30).buffer(-30)
+            before = self.course.area
+            self.course = self.course.intersection(zone).buffer(0)
+            self.log(f"Outline trimmed to this course's holes: {before / 10000:.0f} ha -> {self.course.area / 10000:.0f} ha")
         minx, miny, maxx, maxy = self.course.bounds
         m = self.cfg.get("margin_m", 200)
         self.xmin = math.floor((minx - m) / 2) * 2
@@ -239,6 +265,8 @@ class Builder:
             golf, nat, lu = t.get("golf"), t.get("natural"), t.get("landuse")
             hw = t.get("highway")
             if golf == "hole":
+                if not self.hole_selected(t):
+                    continue
                 g = element_geom(e, self.fr, area=False)
                 if isinstance(g, LineString):
                     f["hole"].append((g, t))
@@ -434,9 +462,11 @@ class Builder:
         for line, t in self.f["hole"]:
             if not area.contains(line.interpolate(0.5, normalized=True)):
                 continue
-            try:
-                ref = int(str(t.get("ref", "")).split(";")[0])
-            except ValueError:
+            m = re.search(r"(\d+)\s*$", str(t.get("ref", "")).split(";")[0])
+            if not m:
+                continue
+            ref = int(m.group(1))
+            if not 1 <= ref <= 18:
                 continue
             if ref in found and found[ref][0].length >= line.length:
                 continue
@@ -453,7 +483,8 @@ class Builder:
             c = tb.centroid
             n, d = min(((n, c.distance(p)) for n, p in starts.items()), key=lambda x: x[1])
             line = found[n][0]
-            if d < 160 and line.distance(c) < 45:
+            # A hole line starts at (or near) its back tee; a box far behind that start is a neighbouring hole's tee.
+            if d < 160 and line.distance(c) < 45 and self._yards_from(c, line) <= line.length / 0.9144 + self.cfg.get("max_tee_behind_yd", 35):
                 tee_owner[n].append(tb)
 
         holes = []
@@ -477,7 +508,7 @@ class Builder:
             gx, gz = self.fr.local(gc.x, gc.y)
             pins = self._pins(green, n) if green is not None else [(gx, gz)]
             par = int(ov.get("par", t.get("par", 4)))
-            hcp = ov.get("handicap", t.get("handicap"))
+            hcp = ov.get("handicap", t.get("handicap") or t.get("handicap:men"))
             holes.append({
                 "number": n, "par": par, "handicap": int(hcp) if hcp else None,
                 "tees": tee_out,
@@ -915,7 +946,7 @@ def zip_package(pkg: Path) -> Path:
     return dest
 
 
-# Real course and tour names are trademarks; shared courses use original names (see docs/BUILD_A_COURSE.md).
+# Real course and tour names are trademarks; courses use a play on the real name instead (see docs/BUILD_A_COURSE.md).
 BLOCKED_WORDS = [
     "pebble", "augusta", "masters", "sawgrass", "tpc", "pga", "lpga", "usga", "ryder", "bethpage", "torrey", "pinehurst",
     "oakmont", "shinnecock", "merion", "winged foot", "whistling straits", "kiawah", "bandon", "spyglass", "cypress point",
@@ -934,7 +965,7 @@ def new_config(argv: list[str]) -> None:
                                  description="Start a course config from an OpenStreetMap golf course (relation or way).")
     ap.add_argument("id", help="short id: lowercase letters, digits and underscores, e.g. heron_point")
     ap.add_argument("--osm", required=True, help="the course outline on OpenStreetMap, e.g. relation/21909524 or way/123456")
-    ap.add_argument("--name", required=True, help="an ORIGINAL name, not the real club's name")
+    ap.add_argument("--name", required=True, help="your own name for it: a play on the real name works (Cobble Shore), the real name doesn't")
     ap.add_argument("--subtitle", default="", help="one line about the course, e.g. 'Parkland in the Hudson Valley'")
     ap.add_argument("--author", default="", help="your name or GitHub handle, shown in the game as 'Built by ...'")
     ap.add_argument("--force", action="store_true", help="overwrite an existing config")
@@ -942,7 +973,7 @@ def new_config(argv: list[str]) -> None:
     if not re.fullmatch(r"[a-z0-9_]{3,40}", a.id):
         raise SystemExit("id must be 3-40 lowercase letters, digits or underscores")
     if bad := check_name(a.name):
-        raise SystemExit(f"'{a.name}' uses {', '.join(bad)}: real course and tour names are trademarks. Pick an original name.")
+        raise SystemExit(f"'{a.name}' uses {', '.join(bad)}: real course and tour names are trademarks. Use a play on it instead (Pebble Beach -> Cobble Shore).")
     m = re.fullmatch(r"(relation|way)/(\d+)", a.osm.strip())
     if not m:
         raise SystemExit("--osm must look like relation/12345 or way/12345 (open the course on openstreetmap.org and copy it from the URL)")
@@ -969,7 +1000,14 @@ def new_config(argv: list[str]) -> None:
         print("warning: this course looks to be outside the US. The builder uses USGS lidar and imagery, which cover the US only.")
 
     holes = sources.overpass(f"[out:json][timeout:120];{kind}({oid});map_to_area->.a;way(area.a)[golf=hole];out tags;")["elements"]
-    nums = sorted({int(h["tags"]["ref"]) for h in holes if h.get("tags", {}).get("ref", "").isdigit()})
+    if len(holes) > 18:
+        groups = sorted({h.get("tags", {}).get("golf:course:name", "") for h in holes} - {""})
+        print(f"  {len(holes)} hole lines: this outline holds more than one course. Pick this course's holes with")
+        print('  "holes_where": {"key": "golf:course:name", "match": "^Name$"} (or "exclude"); see docs/BUILD_A_COURSE.md.')
+        if groups:
+            print(f"  golf:course:name values here: {', '.join(groups)}")
+    refs = [re.search(r"(\d+)\s*$", h.get("tags", {}).get("ref", "")) for h in holes]
+    nums = sorted({int(m.group(1)) for m in refs if m})
     with_par = sum(1 for h in holes if h.get("tags", {}).get("par"))
     cfg = {
         "id": a.id, "name": a.name, "subtitle": a.subtitle, "author": a.author,
@@ -1008,7 +1046,7 @@ def main(argv: list[str]) -> None:
             raise SystemExit(f"no config at {cfg_path} (start one with: python -m coursebuilder new {cid} --osm relation/<id> --name \"...\")")
         cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
         if bad := check_name(cfg.get("name", "")):
-            raise SystemExit(f"{cfg_path.name}: the name uses {', '.join(bad)}; pick an original name")
+            raise SystemExit(f"{cfg_path.name}: the name uses {', '.join(bad)}; use a play on the real name instead")
         b = Builder(cfg, out_root)
         b.run()
         if a.zip:

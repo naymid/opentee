@@ -8,7 +8,7 @@ Accepted courses ship with the game under **Community courses**, with your name 
 in the README.
 
 <p align="center">
-  <img src="courses/cormorant_bluffs/holes.png" alt="Top-down render of all 18 holes, as the builder writes it for every course" width="80%">
+  <img src="courses/torrent_pines/holes.png" alt="Top-down render of all 18 holes, as the builder writes it for every course" width="80%">
 </p>
 
 ## What you need
@@ -48,11 +48,11 @@ you map improves golf maps for everyone, not only OpenTee.
 You can also check the lidar for the area on the [USGS Lidar Explorer](https://apps.nationalmap.gov/lidar-explorer/).
 Lidar from 2015 or later (quality level QL1 or QL2) gives the best greens.
 
-## 2. Give it an original name
+## 2. Give it its own name
 
-Real course and tour names are trademarks, so every OpenTee course has an original name: Cormorant Bluffs, not the
-name of the club it was built from. Pick something that fits the place and isn't the name of another real course
-(a quick web search is enough). The builder refuses well-known course and tour names.
+Real course and tour names are trademarks, so OpenTee courses never use them. A play on the real name is the house
+style: Cobble Shore, Jawgrass, Deathpage Black. Make sure it isn't the name of another real course (a quick web
+search is enough). The builder refuses well-known course and tour names.
 
 ## 3. Create the config
 
@@ -67,11 +67,14 @@ Options you can add to the config by hand:
 
 | Key | What it does |
 |---|---|
-| `"ocean": {"side": "west", "below_m": 1.0}` | For coastal courses: low ground connected to that edge of the map becomes sea |
+| `"ocean": {"side": "west", "below_m": 1.0}` | For coastal courses: low ground connected to that edge of the map becomes sea. Lidar often flattens the sea to about 1.2 m, so raise `below_m` if the report says 0% ocean |
 | `"margin_m": 220` | How far past the course boundary the playable ground reaches |
 | `"backdrop_km": 5.0` | Size of the distant scenery around the course |
 | `"default_tree": "broadleaf"` | `conifer` (default), `broadleaf` or `palm`: the tree type where the map doesn't say |
 | `"hole_overrides": {"7": {"par": 3, "handicap": 17}}` | Fix a hole's par or handicap when the map has it wrong |
+| `"holes_where": {"key": "golf:course:name", "match": "^Black$"}` | For clubs with more than one course in the same outline: keep only this course's holes (`match` or `exclude`, a regex on that tag). `new` lists the values it finds |
+| `"hole_corridor_m": 80` | With `holes_where`: how far either side of each hole line the course reaches |
+| `"max_tee_behind_yd": 35` | Ignore tee boxes more than this far behind the start of the hole line (stray or practice tees) |
 
 ## 4. Build it into your game
 

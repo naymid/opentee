@@ -52,7 +52,7 @@ def overpass(query: str) -> dict:
             raise ValueError(f"{url} returned a non-JSON page")
         return r.json()
 
-    data = _retry(attempt, "Overpass")
+    data = _retry(attempt, "Overpass", tries=16)  # the public servers are often overloaded for minutes at a time
     path.write_text(json.dumps(data), encoding="utf-8")
     return data
 

@@ -12,7 +12,7 @@ body:
     id: name
     attributes:
       label: Course name
-      description: The original name you gave it (not the real club's name).
+      description: The name you gave it. A play on the real name is great (Cobble Shore); the real name isn't allowed.
       placeholder: Heron Point
     validations:
       required: true
@@ -55,7 +55,7 @@ body:
     attributes:
       label: Checks
       options:
-        - label: The name is original and isn't a real club's or tour's name.
+        - label: The name isn't a real club's or tour's name (a play on one is fine).
           required: true
         - label: I played every hole and the tees, greens and pins are in the right places.
           required: true
