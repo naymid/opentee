@@ -22,7 +22,10 @@ public partial class Hud
     {
         _modeLabel.Text = courseName;
         _shotPanel.Visible = false;
-        _hints.Text = "Space hit · ←/→ aim · ↑/↓ putt length · Tab simulator · S scorecard · N next hole · R replay · C camera · G settings";
+        _sim.Visible = false;  // a launch monitor drives course play; Tab opens the simulator
+        _club.Visible = false; // the player picks the real club; the game only tracks one internally (putting view, connectors)
+        _hints.Text = "←/→ aim · ↑/↓ putt length · Tab simulator · S scorecard · N next hole · R replay · C camera · G settings";
+        BuildPinMarker();
         BuildHoleCard();
         BuildScorecard();
     }
@@ -81,6 +84,85 @@ public partial class Hud
         _hcStroke.Text = $"Shot {stroke}";
         _hcAim.Text = aim;
         _hcRound.Text = round;
+    }
+
+    // ---------------------------------------------------------------- pin marker
+
+    private Control? _pinMarker;
+    private Label _pmDist = null!, _pmUnit = null!, _pmElev = null!;
+
+    /// <summary>Floating marker over the flag: distance to the hole and how far it sits above or below the ball.</summary>
+    private void BuildPinMarker()
+    {
+        _pinMarker = new Control { MouseFilter = Control.MouseFilterEnum.Ignore, Visible = false };
+        _root.AddChild(_pinMarker);
+        _root.MoveChild(_pinMarker, 0); // under every panel
+        var box = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        box.AddThemeConstantOverride("separation", 0);
+        _pinMarker.AddChild(box);
+
+        var top = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        top.AddThemeStyleboxOverride("panel", new StyleBoxFlat
+        {
+            BgColor = new Color(0.05f, 0.08f, 0.07f, 0.88f), BorderColor = Accent,
+            BorderWidthLeft = 3, BorderWidthRight = 3, BorderWidthTop = 3,
+            CornerRadiusTopLeft = 6, CornerRadiusTopRight = 6,
+            ContentMarginLeft = 14, ContentMarginRight = 14, ContentMarginTop = 2, ContentMarginBottom = 0,
+        });
+        var row = new HBoxContainer { Alignment = BoxContainer.AlignmentMode.Center, MouseFilter = Control.MouseFilterEnum.Ignore };
+        row.AddThemeConstantOverride("separation", 4);
+        _pmDist = L("0", 40, Colors.White, true);
+        _pmUnit = L("yd", 16, Muted);
+        _pmUnit.SizeFlagsVertical = Control.SizeFlags.ShrinkEnd;
+        row.AddChild(_pmDist);
+        row.AddChild(_pmUnit);
+        top.AddChild(row);
+        box.AddChild(top);
+
+        var bottom = new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        bottom.AddThemeStyleboxOverride("panel", new StyleBoxFlat
+        {
+            BgColor = new Color(0.12f, 0.42f, 0.25f, 0.92f), BorderColor = Accent,
+            BorderWidthLeft = 3, BorderWidthRight = 3, BorderWidthBottom = 3,
+            CornerRadiusBottomLeft = 6, CornerRadiusBottomRight = 6,
+            ContentMarginLeft = 10, ContentMarginRight = 10, ContentMarginTop = 1, ContentMarginBottom = 3,
+        });
+        _pmElev = L("", 17, Colors.White, true);
+        _pmElev.HorizontalAlignment = HorizontalAlignment.Center;
+        bottom.AddChild(_pmElev);
+        box.AddChild(bottom);
+
+        var tip = new Polygon2D { Color = new Color(1, 1, 1, 0.92f) };
+        _pinMarker.AddChild(tip);
+        box.Resized += () =>
+        {
+            float w = box.Size.X, h = box.Size.Y;
+            box.Position = new Vector2(-w * 0.5f, -h - 58);
+            tip.Polygon = new[] { new Vector2(-9, -58), new Vector2(9, -58), new Vector2(0, 0) };
+        };
+    }
+
+    /// <summary>Places the marker; <paramref name="screen"/> is the flag top on screen, or null to hide it.</summary>
+    public void SetPinMarker(Vector2? screen, double distM, double riseM)
+    {
+        if (_pinMarker == null) return;
+        _pinMarker.Visible = screen.HasValue && Visible;
+        if (!screen.HasValue) return;
+        _pinMarker.Position = screen.Value;
+        bool feet = distM < 30;
+        if (Units.Imperial)
+        {
+            _pmDist.Text = feet ? $"{distM / 0.3048:0}" : $"{distM / 0.9144:0}";
+            _pmUnit.Text = feet ? "ft" : "yd";
+        }
+        else
+        {
+            _pmDist.Text = feet ? $"{distM:0.0}" : $"{distM:0}";
+            _pmUnit.Text = "m";
+        }
+        double r = Units.Imperial ? riseM / (feet ? 0.3048 : 0.9144) : riseM;
+        string unit = Units.Imperial ? (feet ? "ft" : "y") : "m";
+        _pmElev.Text = Math.Abs(r) < 0.5 ? "level" : $"{(r > 0 ? "▲" : "▼")} {Math.Abs(r):0} {unit}";
     }
 
     // ---------------------------------------------------------------- scorecard

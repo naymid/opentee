@@ -1,12 +1,13 @@
 # Cormorant Bluffs: build report
 
-Built 2026-12-06.
+Built 2026-12-07.
 
 ```
 Course outline: 64.9 ha; grid 1318 x 2008 m (1319 x 2009 heights, 2637 x 4017 surface cells)
 OpenStreetMap: 1232 elements
 Elevation (USGS 3DEP 1 m): 1.0 to 137.5 m; ocean 3% of grid
 Features: 25 fairway, 26 green, 108 tee, 98 bunker, 1 water, 37 cartpath, 3 wood, 3 scrub, 1 beach, 1 bare, 19 grass, 292 road, 142 trail, 86 building, 18 parking, 27 hole, 24 pin, 281 tree, 7 cliff
+Course outline grown 2.2 ha to cover 97 tee boxes and hole corridors
 Surface areas (m2): fairway 107,545, green 13,144, bunker 13,358, tee 12,875, water 609
 Holes: 18 found, par 72, 7,898 yd from the back tees
    1  par 4  hcp  5  490 / 448 / 359 yd  6 tee boxes, 6 pins
@@ -30,6 +31,6 @@ Holes: 18 found, par 72, 7,898 yd from the back tees
 Trees: 260 mapped, 23 placed in woods
 Buildings: 78
 Backdrop: 5 km square at 10 m; aerial imagery from USGS National Map orthoimagery
-Vegetation from the aerial photo: 298 trees in the rough, 6408 in natural areas, 69,620 shrubs
+Vegetation from the aerial photo: 309 trees in the rough, 6384 in natural areas, 69,203 shrubs
 Package: game\courses\cormorant_bluffs (6.7 MB)
 ```

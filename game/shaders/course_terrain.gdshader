@@ -26,12 +26,12 @@ uniform ivec2 stripe_size;
 uniform vec2 aerial_size_m;
 uniform float skirt_depth = 2.0;
 
-uniform vec3 rough_tint : source_color = vec3(0.30, 0.47, 0.17);
-uniform vec3 fairway_tint : source_color = vec3(0.36, 0.60, 0.20);
-uniform vec3 green_tint : source_color = vec3(0.38, 0.66, 0.22);
+uniform vec3 rough_tint : source_color = vec3(0.21, 0.35, 0.10);
+uniform vec3 fairway_tint : source_color = vec3(0.27, 0.48, 0.13);
+uniform vec3 green_tint : source_color = vec3(0.29, 0.55, 0.15);
 uniform vec3 sand_tint : source_color = vec3(0.80, 0.74, 0.60);
 uniform vec3 path_tint : source_color = vec3(0.50, 0.48, 0.45);
-uniform float aerial_gain = 0.95;
+uniform float aerial_gain = 0.86;
 uniform float aerial_saturation = 1.45; // the photo is already lit and hazy; restore some colour after shading
 
 varying vec2 world_xz;
@@ -61,23 +61,26 @@ void fragment() {
 	vec4 sp = texture(splat_tex, (rel / surf_res + 0.5) / surf_size);
 	vec3 n = texture(normal_tex, (rel / grid_res + 0.5) / vec2(grid_size)).xyz * 2.0 - 1.0;
 	float dist = length(VERTEX);
-	float near = 1.0 - smoothstep(25.0, 90.0, dist);
+	float near = 1.0 - smoothstep(30.0, 140.0, dist);
+	float mid = 1.0 - smoothstep(80.0, 420.0, dist);
 
 	float v1 = texture(variation, p * 0.0045).r;
 	float v2 = texture(variation, p * 0.031 + 0.37).r;
 	vec3 g = texture(grass_albedo, p * 0.33).rgb;
 	float glum = dot(g, vec3(0.333));
-	float detail = mix(1.0, 0.70 + glum * 1.1, near * 0.8 + 0.2);
+	float glum2 = dot(texture(grass_albedo, p * 0.067 + 0.43).rgb, vec3(0.333));
+	// Turf texture: fine blades up close, a coarser pass at mid range (the texture averages 0.33).
+	float detail = mix(1.0, 0.45 + glum * 1.65, near * 0.85 + 0.15) * mix(1.0, 0.62 + glum2 * 1.15, mid * 0.7);
 	float macro = 0.80 + 0.40 * v1 + 0.12 * (v2 - 0.5);
 
 	float mow = sp.r;
 	vec3 col = rough_tint * macro * detail;
 	vec3 firstcut = mix(rough_tint, fairway_tint, 0.45) * macro * detail;
 	float fs = stripes(p, 9.0);
-	vec3 fairway = fairway_tint * (0.92 + 0.16 * v1) * mix(1.0, detail, 0.6) * (1.0 + 0.10 * fs);
+	vec3 fairway = fairway_tint * (0.92 + 0.16 * v1) * mix(1.0, detail, 0.6) * (1.0 + 0.14 * fs);
 	vec3 fringe = mix(fairway_tint, green_tint, 0.5) * (0.95 + 0.1 * v2) * mix(1.0, detail, 0.4);
 	float gs = stripes(p, 3.2);
-	vec3 green = green_tint * (0.97 + 0.06 * v2) * mix(1.0, detail, 0.25) * (1.0 + 0.06 * gs);
+	vec3 green = green_tint * (0.97 + 0.06 * v2) * mix(1.0, detail, 0.25) * (1.0 + 0.11 * gs);
 	col = mix(col, firstcut, smoothstep(0.22, 0.48, mow));
 	col = mix(col, fairway, smoothstep(0.58, 0.70, mow));
 	col = mix(col, fringe, smoothstep(0.81, 0.86, mow));

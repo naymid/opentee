@@ -37,9 +37,9 @@ public static class Graphics
         [QualityPreset.Medium] = new(QualityPreset.Medium, ForwardPlus, 0.77f, Viewport.Scaling3DModeEnum.Fsr, Viewport.Msaa.Disabled, Viewport.ScreenSpaceAAEnum.Fxaa, false,
             2048, 260, DirectionalLight3D.ShadowMode.Parallel4Splits, true, false, false, false, true, 0, 1f, true, Sky.RadianceSizeEnum.Size128),
         [QualityPreset.High] = new(QualityPreset.High, ForwardPlus, 0.67f, Viewport.Scaling3DModeEnum.Fsr2, Viewport.Msaa.Disabled, Viewport.ScreenSpaceAAEnum.Disabled, false,
-            4096, 400, DirectionalLight3D.ShadowMode.Parallel4Splits, true, false, true, true, true, 30000, 1f, true, Sky.RadianceSizeEnum.Size256),
+            4096, 400, DirectionalLight3D.ShadowMode.Parallel4Splits, true, true, false, true, true, 30000, 1f, true, Sky.RadianceSizeEnum.Size256),
         [QualityPreset.Ultra] = new(QualityPreset.Ultra, ForwardPlus, 1.0f, Viewport.Scaling3DModeEnum.Bilinear, Viewport.Msaa.Msaa2X, Viewport.ScreenSpaceAAEnum.Disabled, true,
-            4096, 600, DirectionalLight3D.ShadowMode.Parallel4Splits, true, true, true, true, true, 70000, 1f, true, Sky.RadianceSizeEnum.Size512),
+            4096, 600, DirectionalLight3D.ShadowMode.Parallel4Splits, true, true, false, true, true, 70000, 1f, true, Sky.RadianceSizeEnum.Size512),
     };
 
     /// <summary>True while a course is loaded: Low then renders at 85%, which keeps a Vega 8 above 60 fps there.</summary>
@@ -87,6 +87,8 @@ public static class Graphics
         vp.Msaa3D = s.Msaa;
         vp.ScreenSpaceAA = s.ScreenAa;
         vp.UseTaa = s.Taa && !compat;
+        // Turf is seen at grazing angles; without strong anisotropic filtering it blurs into flat colour a few metres out.
+        vp.AnisotropicFilteringLevel = p >= QualityPreset.Medium ? Viewport.AnisotropicFiltering.Anisotropy16X : Viewport.AnisotropicFiltering.Anisotropy4X;
         RenderingServer.DirectionalShadowAtlasSetSize(s.ShadowAtlas, true);
 
         world.Sun.DirectionalShadowMaxDistance = s.ShadowDistance;
@@ -103,8 +105,8 @@ public static class Graphics
         env.SdfgiCascades = 4;
         env.SdfgiMinCellSize = 0.4f;
         env.VolumetricFogEnabled = s.VolumetricFog && !compat;
-        env.VolumetricFogDensity = 0.0015f;
-        env.VolumetricFogLength = 300;
+        env.VolumetricFogDensity = 0.0003f;
+        env.VolumetricFogLength = 500;
         env.VolumetricFogAlbedo = new Color(0.85f, 0.9f, 1f);
         env.GlowEnabled = s.Glow;
         env.Sky.RadianceSize = s.Radiance;

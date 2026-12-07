@@ -57,6 +57,16 @@ public partial class Main : Node3D
             if (si >= 0 && si + 1 < user.Length) double.TryParse(user[si + 1], System.Globalization.CultureInfo.InvariantCulture, out seconds);
             _bench = new Benchmark(this, preset, seconds);
         }
+        else if (Array.IndexOf(user, "--preset") is int pi && pi >= 0 && pi + 1 < user.Length && Enum.TryParse<QualityPreset>(user[pi + 1], true, out var forced))
+        {
+            // Session-only preset for screenshots and tests; the saved settings are not touched.
+            if (Graphics.NeedsRestart(forced) && !OS.GetCmdlineArgs().Contains("--rendering-method"))
+            {
+                Graphics.RestartInto(GetTree(), forced);
+                return;
+            }
+            _settings = new GameSettings { Preset = forced, PresetChosen = true, Imperial = _settings.Imperial };
+        }
         else if (Graphics.NeedsRestart(_settings.Preset) && _settings.PresetChosen && !OS.GetCmdlineArgs().Contains("--rendering-method"))
         {
             Graphics.RestartInto(GetTree(), _settings.Preset);
@@ -131,6 +141,8 @@ public partial class Main : Node3D
         if (Disabled.Contains("ssao")) env.SsaoEnabled = false;
         if (Disabled.Contains("glow")) env.GlowEnabled = false;
         if (Disabled.Contains("fog")) env.FogEnabled = false;
+        if (Disabled.Contains("gi")) env.SdfgiEnabled = false;
+        if (Disabled.Contains("volfog")) env.VolumetricFogEnabled = false;
         if (Disabled.Contains("hud")) _hud.Visible = false;
         if (Disabled.Contains("sky"))
         {
@@ -160,6 +172,22 @@ public partial class Main : Node3D
                 _cam.Camera.LookAtFromPosition(from, to, Vector3.Up);
                 _cam.EnterFree();
             }
+        }
+        // --shot SECONDS mph,vla,hla,spin,axis fires one shot from the simulator, for screenshots.
+        int hi = Array.IndexOf(user, "--shot");
+        if (hi >= 0 && hi + 2 < user.Length && double.TryParse(user[hi + 1], System.Globalization.CultureInfo.InvariantCulture, out double ht))
+        {
+            var v = user[hi + 2].Split(',').Select(x => double.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+            GetTree().CreateTimer(ht).Timeout += () =>
+            {
+                if (!IsInstanceValid(this) || !IsInsideTree()) return;
+                QueueShot(new ShotData
+                {
+                    Source = InputSource.Simulator,
+                    BallSpeedMps = v[0] * OpenTee.Input.Units.MphToMps, VerticalLaunchDeg = v[1], HorizontalLaunchDeg = v[2],
+                    TotalSpinRpm = v[3], SpinAxisDeg = v[4],
+                });
+            };
         }
         int si = Array.IndexOf(user, "--snap-at");
         if (si >= 0 && si + 2 < user.Length && double.TryParse(user[si + 1], System.Globalization.CultureInfo.InvariantCulture, out double t))

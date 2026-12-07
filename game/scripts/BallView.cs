@@ -37,6 +37,8 @@ public partial class BallView : Node3D
     private Color _tracerColor = new(1.0f, 0.25f, 0.12f);
     private StandardMaterial3D _markerCurrent = null!, _markerOld = null!;
     private MeshInstance3D? _lastMarker;
+    /// <summary>Range: leave a marker where each ball stopped. Off on a course.</summary>
+    public bool RestMarkers { get; set; } = true;
     private readonly Queue<MeshInstance3D> _oldMarkers = new();
 
     public override void _Ready()
@@ -265,7 +267,7 @@ public partial class BallView : Node3D
 
     private void AddRestMarker()
     {
-        if (Shot == null) return;
+        if (Shot == null || !RestMarkers) return;
         var m = new MeshInstance3D
         {
             Mesh = new PlaneMesh { Size = new Vector2(1.4f, 1.4f) },

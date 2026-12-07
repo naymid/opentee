@@ -409,11 +409,12 @@ public partial class CourseWorld : GolfWorld
 
     public override void ApplyDetail(PresetSpec spec)
     {
+        ApplyGrass(spec.Preset);
         // treeNear: full-detail trees; beyond it the low-poly copies take over until treeRange (0 = no limit).
         (float[] lod, float shrubRange, float shrubFraction, float treeNear, float treeRange, bool terrainShadows) = spec.Preset switch
         {
             QualityPreset.Low => (new[] { 120f, 300f, 700f }, 150f, 0.35f, 180f, 900f, false),
-            QualityPreset.Medium => (new[] { 170f, 400f, 900f }, 230f, 0.6f, 280f, 1500f, true),
+            QualityPreset.Medium => (new[] { 170f, 400f, 900f }, 230f, 0.6f, 170f, 1500f, true),
             QualityPreset.High => (new[] { 240f, 560f, 1200f }, 330f, 1f, 420f, 0f, true),
             _ => (new[] { 320f, 750f, 1600f }, 450f, 1f, 650f, 0f, true),
         };
@@ -427,8 +428,18 @@ public partial class CourseWorld : GolfWorld
                 mi.VisibilityRangeEndMargin = 0;
                 mi.CastShadow = terrainShadows && l <= 1 ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
             }
+        // Low keeps the simple trees up close; Medium and up draw card trees there instead.
+        bool cards = spec.Preset >= QualityPreset.Medium;
+        foreach (var mi in _foliage.TreesDetail)
+        {
+            mi.Visible = cards;
+            mi.VisibilityRangeEnd = treeNear;
+            mi.VisibilityRangeEndMargin = 0;
+            mi.CastShadow = spec.TreeShadows ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
+        }
         foreach (var mi in _foliage.Trees)
         {
+            mi.Visible = !cards;
             mi.VisibilityRangeEnd = treeNear;
             mi.VisibilityRangeEndMargin = 0;
             mi.CastShadow = spec.TreeShadows ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
@@ -447,6 +458,78 @@ public partial class CourseWorld : GolfWorld
             mi.Multimesh.VisibleInstanceCount = shrubFraction >= 1 ? -1 : (int)(_shrubTotals[i] * shrubFraction);
             mi.CastShadow = spec.Preset >= QualityPreset.High ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
         }
+    }
+
+    // ---------------------------------------------------------------- grass blades
+
+    private MultiMeshInstance3D? _grass;
+
+    /// <summary>Blade grass in a patch that follows the camera: none on Low, wider and denser on higher presets.</summary>
+    private void ApplyGrass(QualityPreset preset)
+    {
+        _grass?.QueueFree();
+        _grass = null;
+        (float radius, float spacing) = preset switch
+        {
+            QualityPreset.Low => (0f, 0f),
+            QualityPreset.Medium => (14f, 0.30f),
+            QualityPreset.High => (28f, 0.19f),
+            _ => (40f, 0.15f),
+        };
+        if (radius <= 0) return;
+        int n = (int)(2 * radius / spacing);
+        var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = true, Mesh = CourseGrassClump(), InstanceCount = n * n };
+        var rnd = new Random(5);
+        int k = 0;
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < n; j++)
+            {
+                float x = -radius + (i + (float)rnd.NextDouble()) * spacing;
+                float z = -radius + (j + (float)rnd.NextDouble()) * spacing;
+                float s = 0.8f + (float)rnd.NextDouble() * 0.5f;
+                var basis = new Basis(Vector3.Up, (float)(rnd.NextDouble() * Math.Tau)).Scaled(new Vector3(s, s * (0.8f + (float)rnd.NextDouble() * 0.5f), s));
+                mm.SetInstanceTransform(k, new Transform3D(basis, new Vector3(x, 0, z)));
+                float t = 0.88f + (float)rnd.NextDouble() * 0.24f;
+                mm.SetInstanceColor(k++, new Color(t, t, t * (0.92f + (float)rnd.NextDouble() * 0.1f)));
+            }
+        var mat = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/course_grass.gdshader") };
+        foreach (var name in new[] { "height_tex", "splat_tex", "variation", "grid_origin", "grid_res", "grid_size", "surf_res", "surf_size" })
+            mat.SetShaderParameter(name, _terrain.GetShaderParameter(name));
+        mat.SetShaderParameter("radius", radius);
+        _grass = new MultiMeshInstance3D
+        {
+            Multimesh = mm, MaterialOverride = mat, Name = "Grass",
+            CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+            CustomAabb = new Aabb(new Vector3(-1e5f, -1e4f, -1e5f), new Vector3(2e5f, 2e4f, 2e5f)),
+        };
+        AddChild(_grass);
+    }
+
+    /// <summary>One tuft: a dozen bent blades, 9–18 cm tall before the shader scales them by cut.</summary>
+    private static ArrayMesh CourseGrassClump()
+    {
+        var rnd = new Random(17);
+        var st = new SurfaceTool();
+        st.Begin(Mesh.PrimitiveType.Triangles);
+        for (int b = 0; b < 12; b++)
+        {
+            float ang = (float)(rnd.NextDouble() * Math.Tau);
+            float rad = (float)Math.Sqrt(rnd.NextDouble()) * 0.07f;
+            var p0 = new Vector3(Mathf.Cos(ang) * rad, 0, Mathf.Sin(ang) * rad);
+            float h = 0.09f + (float)rnd.NextDouble() * 0.09f;
+            float w = 0.0045f + (float)rnd.NextDouble() * 0.0035f;
+            float yaw = (float)(rnd.NextDouble() * Math.Tau);
+            var side = new Vector3(Mathf.Cos(yaw), 0, Mathf.Sin(yaw)) * w;
+            var bend = new Vector3(Mathf.Sin(yaw), 0, -Mathf.Cos(yaw)) * h * (0.15f + (float)rnd.NextDouble() * 0.35f);
+            var p1 = p0 + new Vector3(0, h * 0.55f, 0) + bend * 0.3f;
+            var p2 = p0 + new Vector3(0, h, 0) + bend;
+            void V(Vector3 v, float u, float t) { st.SetUV(new Vector2(u, t)); st.AddVertex(v); }
+            V(p0 - side, 0, 0); V(p0 + side, 1, 0); V(p1 + side * 0.7f, 1, 0.55f);
+            V(p0 - side, 0, 0); V(p1 + side * 0.7f, 1, 0.55f); V(p1 - side * 0.7f, 0, 0.55f);
+            V(p1 - side * 0.7f, 0, 0.55f); V(p1 + side * 0.7f, 1, 0.55f); V(p2, 0.5f, 1);
+        }
+        st.GenerateNormals();
+        return st.Commit();
     }
 
     // ---------------------------------------------------------------- flags and tee markers

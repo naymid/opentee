@@ -64,7 +64,7 @@ Graphics presets (on first launch the game measures the PC and picks one):
 |---|---|---|
 | Low | OpenGL (Compatibility), native resolution | 80.5 fps average, 95% of frames under 13.9 ms |
 | Medium | Forward+, FSR at 77%, SSAO | 41 fps (aimed at GTX 1060-class cards) |
-| High | Forward+, FSR 2 at 67%, SDFGI, volumetric fog | for gaming PCs |
+| High | Forward+, FSR 2 at 67%, SSIL, volumetric fog, blade grass, leaf-card trees | for gaming PCs |
 | Ultra | Forward+, native, TAA, SSIL | for gaming PCs |
 
 Reports and frames are in `docs/benchmarks/`. To run your own:
@@ -104,7 +104,8 @@ Course keys: Space hit (putt with the keyboard when the putter is selected) · �
 S scorecard · N next hole · T auto club · R replay · Esc menu.
 
 On the Ryzen 5 3500U / Vega 8 at 1080p (`docs/benchmarks/2026-12-07-vega8-course/`), the course runs at
-**79.8 fps on Low** (95% of frames under 15.6 ms; Low renders courses at 85%) and 38.7 fps on Medium.
+**85.0 fps on Low** (95% of frames under 13.9 ms; Low renders courses at 85%) and 36.0 fps on Medium
+(Medium adds blade grass and leaf-card trees). Example Ultra renders are in `docs/renders/2026-12-07/`.
 A course loads in about 1.2 s.
 
 ```

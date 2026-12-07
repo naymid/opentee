@@ -73,6 +73,7 @@ public partial class Main
             _clubCarry[c.Code] = r.Carry;
         }
         _hud.EnterCourseMode(_course.Info.Name);
+        _ball.RestMarkers = false;
         int ai = Array.IndexOf(OS.GetCmdlineUserArgs(), "--autoplay");
         if (ai >= 0) _autoplayHoles = ai + 1 < OS.GetCmdlineUserArgs().Length && int.TryParse(OS.GetCmdlineUserArgs()[ai + 1], out int n) ? n : 1;
         _aimMarker = new MeshInstance3D
@@ -126,11 +127,14 @@ public partial class Main
             _aimTouched = false;
         }
         _puttM = Math.Max(0.3, r.DistanceToPin);
+        _markerDistM = r.DistanceToPin;
+        _markerRiseM = r.Ground.HeightAt(r.Pin.X, r.Pin.Z) - r.Ball.Y;
         var pos = BallGodot();
         _ball.PlaceOnTee(pos);
         _cam.TeePosition = pos;
         _cam.AimDir = AimDirGodot();
         _cam.Putting = r.OnGreen || _settings.Club == "PT";
+        _cam.ViewDistance = (float)r.DistanceToPin;
         if (_cam.Mode != CameraMode.Free) _cam.ResetToTee();
         UpdateAimMarker();
         UpdateHoleCard();
@@ -255,6 +259,7 @@ public partial class Main
     private void TickCourse(double delta)
     {
         AutoplayTick();
+        UpdatePinMarker();
         if (_advanceIn > 0)
         {
             _advanceIn -= delta;
@@ -360,7 +365,21 @@ public partial class Main
         _aimMarker.Position = Coords.ToGodot(x, r.Ground.HeightAt(x, z) + 0.03, z);
         float size = putting ? 0.22f : (float)Math.Clamp(dist * 0.012, 1.0, 4.5);
         _aimMarker.Scale = new Vector3(size, 1, size);
-        _aimMarker.Visible = true;
+        // Full shots: the player picks the club in real life, so only the distance marker over the pin shows.
+        _aimMarker.Visible = putting;
+    }
+
+    private double _markerDistM, _markerRiseM;
+
+    private void UpdatePinMarker()
+    {
+        var r = _round;
+        if (r == null) return;
+        var cam = _cam.Camera;
+        var pinG = Coords.ToGodot(r.Pin.X, r.Ground.HeightAt(r.Pin.X, r.Pin.Z) + 2.6, r.Pin.Z);
+        bool show = !r.HoleDone && !_hud.MenuOpen && !_hud.ScorecardOpen && !cam.IsPositionBehind(pinG);
+        // The round already knows where the ball will stop, so the marker keeps the numbers from address until the next shot.
+        _hud.SetPinMarker(show ? cam.UnprojectPosition(pinG) : null, _markerDistM, _markerRiseM);
     }
 
     private void UpdateHoleCard()
@@ -377,7 +396,7 @@ public partial class Main
             string slope = Math.Abs(rise) < 0.03 ? "flat" : (_settings.Imperial ? $"{Math.Abs(rise) / 0.0254:0} in {(rise > 0 ? "uphill" : "downhill")}" : $"{Math.Abs(rise) * 100:0} cm {(rise > 0 ? "uphill" : "downhill")}");
             aim = $"Putt {len} (↑/↓) · {slope}";
         }
-        else aim = $"{Clubs.Get(_settings.Club).Name}{(_autoClub ? " (auto)" : "")} · aim ←/→";
+        else aim = "Aim ←/→";
         _hud.SetHoleCard(r.Hole.Number, r.Hole.Par, r.Hole.Tee(r.Tees).Yards, r.Hole.Handicap, r.DistanceToPin,
             Look.Name(r.Lie), note, r.Strokes + 1, round, aim);
     }

@@ -281,6 +281,22 @@ class Builder:
         f["cartpath"] = [g.buffer(1.3) if isinstance(g, LineString) else g for g in f["cartpath"] if g is not None]
         self.f = f
         self.log("Features: " + ", ".join(f"{len(v)} {k}" for k, v in f.items() if v))
+        self._extend_outline()
+
+    def _extend_outline(self):
+        """OSM course outlines often stop short of back tees and the first stretch of a hole. Grow the
+        outline to cover this course's tee boxes and a corridor along each hole line, so that ground is
+        mown turf in bounds rather than natural ground outside the course."""
+        near = self.course.buffer(15)
+        lines = [ln for ln, _ in self.f["hole"] if near.contains(ln.interpolate(0.5, normalized=True))]
+        if not lines:
+            return
+        starts = [Point(ln.coords[0]) for ln in lines]
+        tees = [tb for tb in self.f["tee"] if min(p.distance(tb.centroid) for p in starts) < 160]
+        before = self.course.area
+        extra = [ln.buffer(28) for ln in lines] + [tb.buffer(8) for tb in tees]
+        self.course = unary_union([self.course] + extra).buffer(0)
+        self.log(f"Course outline grown {(self.course.area - before) / 10000:.1f} ha to cover {len(tees)} tee boxes and hole corridors")
 
     # ---- 5. surface map
     def _mask(self, geoms, tf, shape):

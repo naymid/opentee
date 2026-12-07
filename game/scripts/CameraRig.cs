@@ -20,6 +20,9 @@ public partial class CameraRig : Node3D
     public Vector3 AimDir { get; set; } = Coords.Forward;
     /// <summary>Low camera close behind the ball, for putts.</summary>
     public bool Putting { get; set; }
+    /// <summary>On a course: how far ahead the target is (m). The tee view then sits higher and frames the
+    /// target as well as the ball. 0 keeps the range view.</summary>
+    public float ViewDistance { get; set; }
     public Func<double, double, double> GroundHeight { get; set; } = (_, _) => 0;
 
     private Vector3 _pos, _look;
@@ -66,7 +69,10 @@ public partial class CameraRig : Node3D
     // Behind the ball at eye height, tilted down so the ball and mat sit above the numbers bar.
     private Vector3 TeeCamPos()
     {
-        Vector3 p = Putting ? TeePosition - AimDir * 2.6f + new Vector3(0, 1.15f, 0) : TeePosition - AimDir * 4.2f + new Vector3(0, 1.5f, 0);
+        bool far = !Putting && ViewDistance > 40f;
+        Vector3 p = Putting ? TeePosition - AimDir * 2.6f + new Vector3(0, 1.15f, 0)
+            : far ? TeePosition - AimDir * 5.2f + new Vector3(0, 2.3f, 0)
+            : TeePosition - AimDir * 4.2f + new Vector3(0, 1.5f, 0);
         var ph = Coords.ToPhysics(p);
         p.Y = Math.Max(p.Y, (float)GroundHeight(ph.X, ph.Z) + (Putting ? 0.7f : 1.1f));
         return p;
@@ -75,6 +81,21 @@ public partial class CameraRig : Node3D
     private Vector3 TeeLookTarget()
     {
         if (Putting) return TeePosition + AimDir * 7f - new Vector3(0, 0.3f, 0);
+        if (ViewDistance > 40f)
+        {
+            // Tilt so the ball sits ~15 degrees below centre (clear of the numbers bar), but never so far
+            // down that the target drops more than ~13 degrees above centre out of the upper frame.
+            Vector3 cam = TeeCamPos();
+            float d = Math.Min(ViewDistance, 230f);
+            var tp = TeePosition + AimDir * d;
+            var tph = Coords.ToPhysics(tp);
+            tp.Y = (float)GroundHeight(tph.X, tph.Z) + 1.0f;
+            float ballAng = Mathf.Atan2(TeePosition.Y - cam.Y, new Vector2(TeePosition.X - cam.X, TeePosition.Z - cam.Z).Length());
+            float farAng = Mathf.Atan2(tp.Y - cam.Y, d + 5.2f);
+            float pitch = Math.Max(ballAng + Mathf.DegToRad(15f), farAng - Mathf.DegToRad(13f));
+            pitch = Math.Min(pitch, farAng);
+            return cam + (AimDir * Mathf.Cos(pitch) + Vector3.Up * Mathf.Sin(pitch)) * 50f;
+        }
         var t = TeePosition + AimDir * 30f;
         var ph = Coords.ToPhysics(t);
         // Look over rising ground ahead rather than into it.

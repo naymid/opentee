@@ -42,8 +42,8 @@ public abstract partial class GolfWorld : Node3D
             GlowIntensity = 0.35f,
             GlowBloom = 0.02f,
             AdjustmentEnabled = true,
-            AdjustmentSaturation = 1.08f,
-            AdjustmentContrast = 1.04f,
+            AdjustmentSaturation = 1.14f,
+            AdjustmentContrast = 1.07f,
         };
         WorldEnv = new WorldEnvironment { Environment = env, Name = "WorldEnvironment" };
         AddChild(WorldEnv);
@@ -81,6 +81,7 @@ public sealed class Foliage
     {
         public readonly List<Transform3D> Canopy = new(), Cone = new(), Trunk = new(), Shrub = new();
         public readonly List<Color> CanopyColor = new(), ConeColor = new(), ShrubColor = new();
+        public readonly Dictionary<(Kind, int), (List<Transform3D> Xf, List<Color> Tint)> Detail = new();
     }
 
     private readonly Dictionary<(int, int), Bucket> _buckets = new();
@@ -111,10 +112,11 @@ public sealed class Foliage
         TreeCount++;
         float s = height / 10f;
         float yaw = R * Mathf.Tau;
-        switch (kind)
+        bool cone = kind == Kind.Fir || (kind == Kind.Conifer && R < 0.4f);
+        if (_chunk > 0) AddDetail(b, p, s, yaw, cone ? Kind.Fir : kind);
+        switch (cone ? Kind.Fir : kind)
         {
             case Kind.Fir:
-            case Kind.Conifer when R < 0.4f:
             {
                 float trunkH = 2.6f * s;
                 b.Trunk.Add(new Transform3D(new Basis(Vector3.Up, yaw).Scaled(new Vector3(s, trunkH, s)), p + new Vector3(0, trunkH * 0.5f, 0)));
@@ -165,6 +167,18 @@ public sealed class Foliage
         }
     }
 
+    /// <summary>Card-tree instance (Medium and up): one of the species' model variants, scaled to the tree.</summary>
+    private void AddDetail(Bucket b, Vector3 p, float s, float yaw, Kind kind)
+    {
+        if (kind == Kind.Shrub) kind = Kind.Broadleaf;
+        var key = (kind, _rnd.Next(TreeModels.Variants(kind)));
+        if (!b.Detail.TryGetValue(key, out var list)) b.Detail[key] = list = (new List<Transform3D>(), new List<Color>());
+        float w = s * (0.85f + R * 0.3f);
+        list.Xf.Add(new Transform3D(new Basis(Vector3.Up, yaw).Scaled(new Vector3(w, s, w)), p));
+        float v = 0.82f + R * 0.3f;
+        list.Tint.Add(new Color(v * (0.92f + R * 0.16f), v, v * (0.85f + R * 0.2f)));
+    }
+
     /// <summary>A low bush about <paramref name="width"/> metres across.</summary>
     public void Shrub(Vector3 p, float width)
     {
@@ -173,7 +187,7 @@ public sealed class Foliage
         float h = width * (0.45f + R * 0.3f);
         b.Shrub.Add(new Transform3D(new Basis(Vector3.Up, R * Mathf.Tau).Scaled(new Vector3(width, h, width * (0.8f + R * 0.4f))), p + new Vector3(0, h * 0.35f, 0)));
         float g = R;
-        b.ShrubColor.Add(new Color(0.26f + g * 0.10f, 0.30f + g * 0.08f, 0.17f + g * 0.04f));
+        b.ShrubColor.Add(new Color(0.17f + g * 0.08f, 0.24f + g * 0.07f, 0.11f + g * 0.03f));
     }
 
     public sealed class Built
@@ -181,6 +195,8 @@ public sealed class Foliage
         public readonly List<MultiMeshInstance3D> Trees = new(), Shrubs = new();
         /// <summary>Low-poly copies of the trees for distant chunks (chunked builds only).</summary>
         public readonly List<MultiMeshInstance3D> TreesFar = new();
+        /// <summary>Card trees with leaf textures for Medium and up (chunked builds only).</summary>
+        public readonly List<MultiMeshInstance3D> TreesDetail = new();
     }
 
     /// <summary>Creates the MultiMesh nodes under <paramref name="parent"/>.</summary>
@@ -209,11 +225,14 @@ public sealed class Foliage
             Add(built.Trees, Make(trunkMesh, bark, b.Trunk, null, "Trunks" + tag));
             Add(built.Shrubs, Make(shrubMesh, foliage, b.Shrub, b.ShrubColor, "Shrubs" + tag));
             if (_chunk <= 0) continue;
+            foreach (var ((kind, variant), list) in b.Detail)
+                Add(built.TreesDetail, Make(TreeModels.Get(kind, variant), null, list.Xf, list.Tint, $"Trees{kind}{variant}" + tag));
             Add(built.TreesFar, Make(canopyFar, foliage, b.Canopy, b.CanopyColor, "CanopyFar" + tag));
             Add(built.TreesFar, Make(coneFar, conMat, b.Cone, b.ConeColor, "ConifersFar" + tag));
             Add(built.TreesFar, Make(trunkFar, bark, b.Trunk, null, "TrunksFar" + tag));
         }
         foreach (var mi in built.TreesFar) parent.AddChild(mi);
+        foreach (var mi in built.TreesDetail) parent.AddChild(mi);
         foreach (var mi in built.Trees) parent.AddChild(mi);
         foreach (var mi in built.Shrubs) parent.AddChild(mi);
         return built;
@@ -221,7 +240,7 @@ public sealed class Foliage
         static void Add(List<MultiMeshInstance3D> list, MultiMeshInstance3D? mi) { if (mi != null) list.Add(mi); }
     }
 
-    private static MultiMeshInstance3D? Make(Mesh mesh, Material mat, List<Transform3D> xf, List<Color>? colors, string name)
+    private static MultiMeshInstance3D? Make(Mesh mesh, Material? mat, List<Transform3D> xf, List<Color>? colors, string name)
     {
         if (xf.Count == 0) return null;
         var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseColors = colors != null, Mesh = mesh, InstanceCount = xf.Count };
