@@ -1,4 +1,4 @@
-# Cobble Shore: build report
+# Gravel Beach: build report
 
 Built 2026-12-07.
 
@@ -32,5 +32,5 @@ Trees: 142 mapped, 2921 placed in woods
 Buildings: 500
 Backdrop: 5 km square at 10 m; aerial imagery from USGS National Map orthoimagery
 Vegetation from the aerial photo: 597 trees in the rough, 21214 in natural areas, 157,651 shrubs
-Package: C:\Users\Lucas\opentee\game\courses\cobble_shore (8.6 MB)
+Package: C:\Users\Lucas\opentee\game\courses\gravel_beach (8.6 MB)
 ```

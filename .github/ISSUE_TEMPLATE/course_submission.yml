@@ -12,7 +12,7 @@ body:
     id: name
     attributes:
       label: Course name
-      description: The name you gave it. A play on the real name is great (Cobble Shore); the real name isn't allowed.
+      description: The name you gave it. A play on the real name is great (Gravel Beach); the real name isn't allowed.
       placeholder: Heron Point
     validations:
       required: true

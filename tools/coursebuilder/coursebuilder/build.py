@@ -965,7 +965,7 @@ def new_config(argv: list[str]) -> None:
                                  description="Start a course config from an OpenStreetMap golf course (relation or way).")
     ap.add_argument("id", help="short id: lowercase letters, digits and underscores, e.g. heron_point")
     ap.add_argument("--osm", required=True, help="the course outline on OpenStreetMap, e.g. relation/21909524 or way/123456")
-    ap.add_argument("--name", required=True, help="your own name for it: a play on the real name works (Cobble Shore), the real name doesn't")
+    ap.add_argument("--name", required=True, help="your own name for it: a play on the real name works (Gravel Beach), the real name doesn't")
     ap.add_argument("--subtitle", default="", help="one line about the course, e.g. 'Parkland in the Hudson Valley'")
     ap.add_argument("--author", default="", help="your name or GitHub handle, shown in the game as 'Built by ...'")
     ap.add_argument("--force", action="store_true", help="overwrite an existing config")
@@ -973,7 +973,7 @@ def new_config(argv: list[str]) -> None:
     if not re.fullmatch(r"[a-z0-9_]{3,40}", a.id):
         raise SystemExit("id must be 3-40 lowercase letters, digits or underscores")
     if bad := check_name(a.name):
-        raise SystemExit(f"'{a.name}' uses {', '.join(bad)}: real course and tour names are trademarks. Use a play on it instead (Pebble Beach -> Cobble Shore).")
+        raise SystemExit(f"'{a.name}' uses {', '.join(bad)}: real course and tour names are trademarks. Use a play on it instead (Pebble Beach -> Gravel Beach).")
     m = re.fullmatch(r"(relation|way)/(\d+)", a.osm.strip())
     if not m:
         raise SystemExit("--osm must look like relation/12345 or way/12345 (open the course on openstreetmap.org and copy it from the URL)")

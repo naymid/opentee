@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cggvjwktrp56w"
-path.s3tc="res://.godot/imported/aerial_backdrop.jpg-0356787fcf40687915fd0aa7629a020e.s3tc.ctex"
+uid="uid://bea140l850ryu"
+path.s3tc="res://.godot/imported/aerial_backdrop.jpg-b241c1c5e02d8a3a8eda52aa4d5b2f00.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://courses/cobble_shore/aerial_backdrop.jpg"
-dest_files=["res://.godot/imported/aerial_backdrop.jpg-0356787fcf40687915fd0aa7629a020e.s3tc.ctex"]
+source_file="res://courses/gravel_beach/aerial_backdrop.jpg"
+dest_files=["res://.godot/imported/aerial_backdrop.jpg-b241c1c5e02d8a3a8eda52aa4d5b2f00.s3tc.ctex"]
 
 [params]
 

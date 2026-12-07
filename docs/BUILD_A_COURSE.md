@@ -51,7 +51,7 @@ Lidar from 2015 or later (quality level QL1 or QL2) gives the best greens.
 ## 2. Give it its own name
 
 Real course and tour names are trademarks, so OpenTee courses never use them. A play on the real name is the house
-style: Cobble Shore, Jawgrass, Deathpage Black. Make sure it isn't the name of another real course (a quick web
+style: Gravel Beach, Jawgrass, Deathpage Black. Make sure it isn't the name of another real course (a quick web
 search is enough). The builder refuses well-known course and tour names.
 
 ## 3. Create the config

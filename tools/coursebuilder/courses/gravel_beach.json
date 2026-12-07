@@ -1,6 +1,6 @@
 {
-  "id": "cobble_shore",
-  "name": "Cobble Shore",
+  "id": "gravel_beach",
+  "name": "Gravel Beach",
   "subtitle": "Cliffside holes along a Pacific bay",
   "osm_course": {
     "type": "relation",

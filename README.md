@@ -146,7 +146,7 @@ paid data. You play it the same day, and if you submit it, it ships with the gam
 | Course | Built by | Holes | Par | Yards (back / middle / forward) |
 |---|---|---|---|---|
 | **Torrent Pines**, clifftop links over the Pacific | OpenTee | 18 | 72 | 7,836 / 7,255 / 6,473 |
-| **Cobble Shore**, cliffside holes along a Pacific bay | OpenTee | 18 | 72 | 7,046 / 6,389 / 5,882 |
+| **Gravel Beach**, cliffside holes along a Pacific bay | OpenTee | 18 | 72 | 7,046 / 6,389 / 5,882 |
 | **Augustine National**, rolling pinewoods and a creek-crossed back nine | OpenTee | 18 | 72 | 7,515 / 7,028 / 6,960 |
 | **Jawgrass**, lagoons, waste bunkers and an island green | OpenTee | 18 | 72 | 7,127 / 6,170 / 5,419 |
 | **Deathpage Black**, big bunkers and hard climbs through oak woods | OpenTee | 18 | 71 | 7,443 / 6,910 / 6,605 |
@@ -154,11 +154,11 @@ paid data. You play it the same day, and if you submit it, it ships with the gam
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/media/cobble7.jpg" alt="Cobble Shore hole 7, a short par 3 to a green on the edge of the bay"></td>
+    <td width="50%"><img src="docs/media/gravel7.jpg" alt="Gravel Beach hole 7, a short par 3 to a green on the edge of the bay"></td>
     <td width="50%"><img src="docs/media/jawgrass17.jpg" alt="Jawgrass hole 17, a par 3 to an island green across a lagoon"></td>
   </tr>
   <tr>
-    <td align="center"><sub>Cobble Shore, hole 7: 108 yd downhill to the edge of the bay</sub></td>
+    <td align="center"><sub>Gravel Beach, hole 7: 108 yd downhill to the edge of the bay</sub></td>
     <td align="center"><sub>Jawgrass, hole 17: 135 yd to the island green</sub></td>
   </tr>
   <tr>
@@ -262,7 +262,7 @@ docs/                    benchmarks, course reports, media
 - [x] Driving range, replay and graphics presets
 - [x] First full course, end to end
 - [x] Build your own course and install shared ones from a zip
-- [x] Five courses: Torrent Pines, Cobble Shore, Augustine National, Jawgrass, Deathpage Black
+- [x] Five courses: Torrent Pines, Gravel Beach, Augustine National, Jawgrass, Deathpage Black
 - [ ] Everything the community builds
 - [ ] Nine-hole courses, and courses outside the US from other countries' open lidar
 - [ ] Match play, Stableford, skins, scramble and best ball for up to four players
