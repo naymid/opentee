@@ -1,0 +1,14 @@
+{
+  "id": "rivetta_canyon",
+  "name": "Rivetta Canyon",
+  "subtitle": "Storied canyon course of kikuyu rough and barranca",
+  "author": "",
+  "osm_course": {
+    "type": "way",
+    "id": 44652700
+  },
+  "utm_epsg": 32611,
+  "margin_m": 220,
+  "backdrop_km": 5.0,
+  "hole_overrides": {}
+}

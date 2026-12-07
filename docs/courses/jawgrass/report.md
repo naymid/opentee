@@ -29,9 +29,9 @@ Holes: 18 found, par 72, 7,127 yd from the back tees
   16  par 5  hcp 10  518 / 466 / 448 yd  4 tee boxes, 6 pins
   17  par 3  hcp 14  135 / 132 / 132 yd  2 tee boxes, 6 pins
   18  par 4  hcp  2  449 / 380 / 338 yd  4 tee boxes, 6 pins
-Trees: 1 mapped, 11815 placed in woods
+Trees: 1 mapped, 11812 placed in woods, 3 cleared from tees
 Buildings: 40
 Backdrop: 5 km square at 10 m; aerial imagery from USGS National Map orthoimagery
-Vegetation from the aerial photo: 849 trees in the rough, 1146 in natural areas, 43,097 shrubs
+Vegetation from the aerial photo: 795 trees in the rough, 1146 in natural areas, 43,087 shrubs
 Package: C:\Users\Lucas\opentee\game\courses\jawgrass (7.2 MB)
 ```

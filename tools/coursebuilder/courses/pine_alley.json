@@ -1,0 +1,19 @@
+{
+  "id": "pine_alley",
+  "name": "Pine Alley",
+  "subtitle": "Sandy pine-barrens carries over waste and scrub",
+  "author": "",
+  "osm_course": {
+    "type": "way",
+    "id": 820204638
+  },
+  "utm_epsg": 32618,
+  "margin_m": 220,
+  "backdrop_km": 5.0,
+  "max_tee_behind_yd": 15,
+  "hole_overrides": {},
+  "holes_where": {
+    "key": "course_name",
+    "exclude": "Short Course"
+  }
+}

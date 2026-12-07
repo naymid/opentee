@@ -1,0 +1,18 @@
+{
+  "id": "crisis_point",
+  "name": "Crisis Point",
+  "subtitle": "Cliffside Pacific links through windblown cypress",
+  "author": "",
+  "osm_course": {
+    "type": "way",
+    "id": 36435651
+  },
+  "utm_epsg": 32610,
+  "margin_m": 220,
+  "backdrop_km": 5.0,
+  "hole_overrides": {},
+  "ocean": {
+    "side": "west",
+    "below_m": 1.3
+  }
+}

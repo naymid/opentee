@@ -1,0 +1,19 @@
+{
+  "id": "pinehurl",
+  "name": "Pinehurl",
+  "subtitle": "Crowned sandhills greens, pine straw and wiregrass waste",
+  "author": "",
+  "osm_course": {
+    "type": "way",
+    "id": 1358696570
+  },
+  "utm_epsg": 32617,
+  "margin_m": 220,
+  "backdrop_km": 5.0,
+  "holes_where": {
+    "key": "ref",
+    "match": "#2$"
+  },
+  "hole_ref_regex": "^([0-9]+) - ",
+  "hole_overrides": {}
+}

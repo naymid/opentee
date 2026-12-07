@@ -28,9 +28,9 @@ Holes: 18 found, par 72, 7,836 yd from the back tees
   16  par 3  hcp 18  224 / 196 / 154 yd  3 tee boxes, 6 pins
   17  par 4  hcp  4  436 / 398 / 347 yd  5 tee boxes, 6 pins
   18  par 5  hcp 10  568 / 549 / 526 yd  4 tee boxes, 6 pins
-Trees: 260 mapped, 23 placed in woods
+Trees: 260 mapped, 21 placed in woods, 2 cleared from tees
 Buildings: 78
 Backdrop: 5 km square at 10 m; aerial imagery from USGS National Map orthoimagery
-Vegetation from the aerial photo: 309 trees in the rough, 6384 in natural areas, 69,203 shrubs
+Vegetation from the aerial photo: 297 trees in the rough, 6382 in natural areas, 69,169 shrubs
 Package: C:\Users\Lucas\opentee\game\courses\torrent_pines (6.7 MB)
 ```

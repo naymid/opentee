@@ -29,9 +29,9 @@ Holes: 18 found, par 71, 7,443 yd from the back tees
   16  par 4  hcp  5  462 / 431 / 406 yd  3 tee boxes, 6 pins
   17  par 3  hcp 13  206 / 194 / 174 yd  3 tee boxes, 6 pins
   18  par 4  hcp 15  414 / 371 / 341 yd  3 tee boxes, 6 pins
-Trees: 1202 mapped, 28749 placed in woods
+Trees: 1202 mapped, 28725 placed in woods, 24 cleared from tees
 Buildings: 489
 Backdrop: 5 km square at 10 m; aerial imagery from USGS National Map orthoimagery
-Vegetation from the aerial photo: 456 trees in the rough, 9233 in natural areas, 221,351 shrubs
+Vegetation from the aerial photo: 428 trees in the rough, 9231 in natural areas, 221,229 shrubs
 Package: C:\Users\Lucas\opentee\game\courses\deathpage_black (11.1 MB)
 ```

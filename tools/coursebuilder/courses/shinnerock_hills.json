@@ -1,0 +1,15 @@
+{
+  "id": "shinnerock_hills",
+  "name": "Shinnerock Hills",
+  "subtitle": "Windswept links-style dunes with firm, fast fairways",
+  "author": "",
+  "osm_course": {
+    "type": "way",
+    "id": 689056680
+  },
+  "utm_epsg": 32618,
+  "margin_m": 220,
+  "backdrop_km": 5.0,
+  "default_tree": "broadleaf",
+  "hole_overrides": {"12": {"par": 4}}
+}

@@ -1,0 +1,16 @@
+{
+  "id": "harbor_frown",
+  "name": "Harbor Frown",
+  "subtitle": "Tight oak-lined shotmaking test beside a lighthouse sound",
+  "author": "",
+  "osm_course": {
+    "type": "relation",
+    "id": 4813858
+  },
+  "utm_epsg": 32617,
+  "margin_m": 220,
+  "backdrop_km": 5.0,
+  "ocean": {"side": "west", "below_m": 1.3},
+  "default_tree": "broadleaf",
+  "hole_overrides": {}
+}

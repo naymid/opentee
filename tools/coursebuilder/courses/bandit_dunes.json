@@ -1,0 +1,22 @@
+{
+  "id": "bandit_dunes",
+  "name": "Bandit Dunes",
+  "subtitle": "Wind-scoured links over Pacific dunes and gorse",
+  "author": "",
+  "osm_course": {
+    "type": "way",
+    "id": 362513477
+  },
+  "utm_epsg": 32610,
+  "margin_m": 220,
+  "backdrop_km": 5.0,
+  "hole_overrides": {},
+  "holes_where": {
+    "key": "name",
+    "match": "^Bandon Dunes Hole"
+  },
+  "ocean": {
+    "side": "west",
+    "below_m": 1.3
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "id": "mudfield_village",
+  "name": "Mudfield Village",
+  "subtitle": "Rolling Ohio parkland with creeks and a famous par 3",
+  "author": "",
+  "osm_course": {
+    "type": "relation",
+    "id": 337418
+  },
+  "utm_epsg": 32617,
+  "margin_m": 220,
+  "backdrop_km": 5.0,
+  "default_tree": "broadleaf",
+  "max_tee_behind_yd": 15,
+  "hole_overrides": {}
+}

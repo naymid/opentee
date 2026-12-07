@@ -29,9 +29,9 @@ Holes: 18 found, par 72, 7,515 yd from the back tees
   16  par 3  hcp 18  159 / 159 / 159 yd  1 tee boxes, 6 pins
   17  par 4  hcp 14  442 / 373 / 373 yd  2 tee boxes, 6 pins
   18  par 4  hcp 10  463 / 463 / 463 yd  1 tee boxes, 6 pins
-Trees: 636 mapped, 11708 placed in woods
+Trees: 636 mapped, 11657 placed in woods, 51 cleared from tees
 Buildings: 293
 Backdrop: 5 km square at 10 m; aerial imagery from USGS National Map orthoimagery
-Vegetation from the aerial photo: 191 trees in the rough, 1770 in natural areas, 42,769 shrubs
+Vegetation from the aerial photo: 181 trees in the rough, 1770 in natural areas, 42,739 shrubs
 Package: C:\Users\Lucas\opentee\game\courses\augustine_national (6.8 MB)
 ```

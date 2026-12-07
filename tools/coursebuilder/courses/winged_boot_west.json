@@ -1,0 +1,15 @@
+{
+  "id": "winged_boot_west",
+  "name": "Winged Boot West",
+  "subtitle": "Narrow rough-lined fairways and small sloping greens on classic parkland",
+  "author": "",
+  "osm_course": {
+    "type": "way",
+    "id": 122734591
+  },
+  "utm_epsg": 32618,
+  "margin_m": 220,
+  "backdrop_km": 5.0,
+  "default_tree": "broadleaf",
+  "hole_overrides": {"5": {"par": 4}}
+}

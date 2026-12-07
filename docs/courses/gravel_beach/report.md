@@ -28,9 +28,9 @@ Holes: 18 found, par 72, 7,046 yd from the back tees
   16  par 4  hcp 11  398 / 373 / 373 yd  2 tee boxes, 3 pins
   17  par 3  hcp 15  171 / 154 / 154 yd  2 tee boxes, 6 pins
   18  par 5  hcp  5  531 / 476 / 476 yd  2 tee boxes, 6 pins
-Trees: 142 mapped, 2921 placed in woods
+Trees: 142 mapped, 2916 placed in woods, 5 cleared from tees
 Buildings: 500
 Backdrop: 5 km square at 10 m; aerial imagery from USGS National Map orthoimagery
-Vegetation from the aerial photo: 597 trees in the rough, 21214 in natural areas, 157,651 shrubs
+Vegetation from the aerial photo: 555 trees in the rough, 21214 in natural areas, 157,643 shrubs
 Package: C:\Users\Lucas\opentee\game\courses\gravel_beach (8.6 MB)
 ```

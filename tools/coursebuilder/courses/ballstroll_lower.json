@@ -1,0 +1,22 @@
+{
+  "id": "ballstroll_lower",
+  "name": "Ballstroll Lower",
+  "subtitle": "Long, heavy-rough parkland with a famously punishing par-5 finish",
+  "author": "",
+  "osm_course": {
+    "type": "way",
+    "id": 39835869
+  },
+  "utm_epsg": 32618,
+  "margin_m": 220,
+  "backdrop_km": 5.0,
+  "default_tree": "broadleaf",
+  "hole_overrides": {
+    "1": {
+      "par": 4
+    },
+    "7": {
+      "par": 4
+    }
+  }
+}

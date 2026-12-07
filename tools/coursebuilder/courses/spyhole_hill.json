@@ -1,0 +1,14 @@
+{
+  "id": "spyhole_hill",
+  "name": "Spyhole Hill",
+  "subtitle": "Sandy holes by the sea, then deep pine forest",
+  "author": "",
+  "osm_course": {
+    "type": "way",
+    "id": 281477606
+  },
+  "utm_epsg": 32610,
+  "margin_m": 220,
+  "backdrop_km": 5.0,
+  "hole_overrides": {}
+}
