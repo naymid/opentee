@@ -34,7 +34,7 @@ body:
     id: config
     attributes:
       label: Config
-      description: Paste tools/coursebuilder/courses/<id>.json.
+      description: Paste tools/coursebuilder/courses/YOUR_ID.json.
       render: json
     validations:
       required: true
@@ -42,7 +42,7 @@ body:
     id: files
     attributes:
       label: Package and hole map
-      description: Drag in dist/courses/<id>.zip and docs/courses/<id>/holes.png. A screenshot from the tee of your favourite hole is welcome too.
+      description: Drag in dist/courses/YOUR_ID.zip and docs/courses/YOUR_ID/holes.png. A screenshot from the tee of your favourite hole is welcome too.
     validations:
       required: true
   - type: textarea
