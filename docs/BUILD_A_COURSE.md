@@ -72,9 +72,10 @@ Options you can add to the config by hand:
 | `"backdrop_km": 5.0` | Size of the distant scenery around the course |
 | `"default_tree": "broadleaf"` | `conifer` (default), `broadleaf` or `palm`: the tree type where the map doesn't say |
 | `"hole_overrides": {"7": {"par": 3, "handicap": 17}}` | Fix a hole's par or handicap when the map has it wrong |
-| `"holes_where": {"key": "golf:course:name", "match": "^Black$"}` | For clubs with more than one course in the same outline: keep only this course's holes (`match` or `exclude`, a regex on that tag). `new` lists the values it finds |
+| `"holes_where": {"key": "golf:course:name", "match": "^Black$"}` | For clubs with more than one course in the same outline, or a short course whose holes reuse the same numbers: keep only this course's holes (`match` or `exclude`, a regex on that tag; a hole without the tag counts as an empty value). `new` lists the values it finds |
 | `"hole_corridor_m": 80` | With `holes_where`: how far either side of each hole line the course reaches |
 | `"max_tee_behind_yd": 35` | Ignore tee boxes more than this far behind the start of the hole line (stray or practice tees) |
+| `"hole_ref_regex": "^([0-9]+) - "` | When hole numbers are tagged oddly (e.g. `ref=1 - #2`): a regex whose first group is the hole number |
 
 ## 4. Build it into your game
 

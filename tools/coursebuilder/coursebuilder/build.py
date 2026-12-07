@@ -23,7 +23,7 @@ from PIL import Image, ImageDraw, ImageFont
 from rasterio.features import rasterize
 from rasterio.transform import from_origin
 from scipy import ndimage
-from shapely import STRtree
+from shapely import STRtree, contains_xy
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
 from shapely.ops import polygonize, unary_union
 
@@ -391,6 +391,8 @@ class Builder:
         for tee in self.f["tee"]:
             r0, c0, r1, c1 = self._window(tee.bounds, 6)
             sub = h[r0:r1, c0:c1]
+            if sub.size == 0:
+                continue
             m = self._mask([tee], self._sub_tf(r0, c0), sub.shape)
             if m.sum() < 4:
                 continue
@@ -412,6 +414,8 @@ class Builder:
                 continue
             r0, c0, r1, c1 = self._window(pond.bounds, 4)
             sub = h[r0:r1, c0:c1]
+            if sub.size == 0:
+                continue
             m = self._mask([pond], self._sub_tf(r0, c0), sub.shape)
             if m.sum() < 8:
                 continue
@@ -462,7 +466,7 @@ class Builder:
         for line, t in self.f["hole"]:
             if not area.contains(line.interpolate(0.5, normalized=True)):
                 continue
-            m = re.search(r"(\d+)\s*$", str(t.get("ref", "")).split(";")[0])
+            m = re.search(self.cfg.get("hole_ref_regex", r"(\d+)\s*$"), str(t.get("ref", "")).split(";")[0])
             if not m:
                 continue
             ref = int(m.group(1))
@@ -517,6 +521,7 @@ class Builder:
                           "outline": self._local_ring(green) if green is not None else []},
                 "pins": [[round(x, 2), round(z, 2)] for x, z in pins],
             })
+        self._fill_handicaps(holes)
         self.hole_data = holes
         self.hole_lines = {n: found[n][0] for n in found}
         par = sum(h["par"] for h in holes)
@@ -527,6 +532,22 @@ class Builder:
             self.log(f"  {h['number']:>2}  par {h['par']}  hcp {h['handicap'] or '-':>2}  "
                      f"{tt['back']['yards']:>3} / {tt['middle']['yards']:>3} / {tt['forward']['yards']:>3} yd  "
                      f"{len(tee_owner[h['number']])} tee boxes, {len(h['pins'])} pins")
+
+    def _fill_handicaps(self, holes):
+        """Stroke indexes OpenStreetMap doesn't have: the longest holes for their par are hardest, odd indexes on
+        the front nine and even on the back, as on most scorecards. Indexes the map gives are kept."""
+        used = {h["handicap"] for h in holes if h["handicap"]}
+        missing = [h for h in holes if not h["handicap"]]
+        if not missing:
+            return
+        base = {3: 180, 4: 420, 5: 540}
+        missing.sort(key=lambda h: -(h["tees"]["back"]["yards"] - base.get(h["par"], 420 + (h["par"] - 4) * 120)))
+        for h in missing:
+            want = [i for i in range(1, 19) if i not in used and i % 2 == (1 if h["number"] <= 9 else 0)]
+            free = want or [i for i in range(1, 19) if i not in used]
+            h["handicap"] = free[0]
+            used.add(free[0])
+        self.log(f"Stroke indexes estimated for {len(missing)} holes (not on the map)")
 
     def _yards_from(self, p: Point, line: LineString) -> float:
         s = line.project(p)
@@ -664,14 +685,36 @@ class Builder:
             items.append((int(row), int(col), float(s), default_kind if t else 3))
 
         buf = bytearray()
+        placed = []
         for row, col, s, kind in items:
             e = self.xmin + col * HEIGHT_RES + rng.uniform(-0.4, 0.4)
             nn = self.ymax - row * HEIGHT_RES + rng.uniform(-0.4, 0.4)
-            x, z = self.fr.local(e, nn)
+            placed.append((*self.fr.local(e, nn), s, kind))
+        keep = ~contains_xy(self.tee_clearing(), np.array([p[0] for p in placed]), np.array([p[1] for p in placed])) if placed else []
+        trees_in_rough = int(np.count_nonzero(keep[:trees_in_rough])) if placed else 0
+        items = [it for it, k in zip(items, keep) if k]
+        for (x, z, s, kind), k in zip(placed, keep):
+            if not k:
+                continue
             buf += np.array([round(x * 10), round(z * 10)], "<i2").tobytes() + bytes([min(255, int(s * 10)), kind])
         self.vegetation_bytes = bytes(buf)
         shrubs = sum(1 for it in items if it[3] == 3)
         self.log(f"Vegetation from the aerial photo: {trees_in_rough} trees in the rough, {len(items) - trees_in_rough - shrubs} in natural areas, {shrubs:,} shrubs")
+
+    def tee_clearing(self):
+        """Ground kept free of trees and shrubs around every tee box: the box itself, where the camera stands behind
+        it and the first stretch of the shot. Local (game) coordinates."""
+        if getattr(self, "_tee_zone", None) is None:
+            zones = []
+            for h in self.hole_data:
+                for t in h["tees"].values():
+                    tx, tz = t["x"], t["z"]
+                    ax, az = h["path"][0] if h["path"] else (h["green"]["x"], h["green"]["z"])
+                    d = math.hypot(ax - tx, az - tz) or 1.0
+                    ux, uz = (ax - tx) / d, (az - tz) / d
+                    zones.append(LineString([(tx - ux * 16, tz - uz * 16), (tx + ux * 35, tz + uz * 35)]).buffer(9))
+            self._tee_zone = unary_union(zones)
+        return self._tee_zone
 
     def trees(self):
         rng = np.random.default_rng(20261206)
@@ -712,8 +755,14 @@ class Builder:
                     pe, pn = e + rng.uniform(-2.5, 2.5), n + rng.uniform(-2.5, 2.5)
                     if wood.contains(Point(pe, pn)):
                         add(pe, pn, float(rng.uniform(7, 16)), default_kind)
+        if out:
+            keep = ~contains_xy(self.tee_clearing(), np.array([t[0] for t in out]), np.array([t[1] for t in out]))
+            cleared = int((~keep).sum())
+            out = [t for t, k in zip(out, keep) if k]
+        else:
+            cleared = 0
         self.tree_data = out
-        self.log(f"Trees: {mapped} mapped, {len(out) - mapped} placed in woods")
+        self.log(f"Trees: {mapped} mapped, {len(out) - mapped} placed in woods, {cleared} cleared from tees")
 
     def buildings(self):
         out = []
@@ -952,6 +1001,7 @@ BLOCKED_WORDS = [
     "oakmont", "shinnecock", "merion", "winged foot", "whistling straits", "kiawah", "bandon", "spyglass", "cypress point",
     "st andrews", "st. andrews", "carnoustie", "muirfield", "troon", "riviera", "medinah", "baltusrol", "olympic club",
     "east lake", "harbour town", "chambers bay", "erin hills", "valhalla", "hazeltine", "quail hollow", "national golf links",
+    "pine valley", "bay hill", "pacific dunes", "congressional", "oak hill", "southern hills",
 ]
 
 
