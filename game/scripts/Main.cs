@@ -1,0 +1,431 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Godot;
+using OpenTee.Input;
+using OpenTee.Physics;
+
+namespace OpenTee.Game;
+
+/// <summary>
+/// Driving range: wires launch monitor input → physics → ball playback, cameras and HUD.
+/// Command line (after "--"): --benchmark [low|medium|high|ultra] [--seconds N] runs the scripted
+/// benchmark and writes a report; --screenshot PATH saves one frame after the scene settles.
+/// </summary>
+public partial class Main : Node3D
+{
+    private GameSettings _settings = null!;
+    private RangeWorld _world = null!;
+    private BallView _ball = null!;
+    private CameraRig _cam = null!;
+    private Hud _hud = null!;
+    private InputHub? _hub;
+    private ShotSimulator _sim = null!;
+    private readonly List<ShotRecord> _shots = new();
+    private ShotRecord? _current;
+    private bool _carryShown;
+    private readonly Queue<ShotData> _pending = new();
+    private int _shotNumber;
+    private double _connRefresh;
+    private bool _flightRelayWasConnected;
+    private readonly Dictionary<string, DateTime> _deviceSeen = new();
+    private Benchmark? _bench;
+    private AutoPick? _autoPick;
+
+    /// <summary>Features switched off with --disable a,b,c (for profiling): trees, shadows, grass, ssao, glow, fog, terrain, hud.</summary>
+    public static HashSet<string> Disabled { get; } = new();
+
+    public override void _Ready()
+    {
+        _settings = GameSettings.Load();
+        var user = OS.GetCmdlineUserArgs();
+        int di = Array.IndexOf(user, "--disable");
+        if (di >= 0 && di + 1 < user.Length) foreach (var d in user[di + 1].Split(',')) Disabled.Add(d.Trim().ToLowerInvariant());
+        int bi = Array.IndexOf(user, "--benchmark");
+        if (bi >= 0)
+        {
+            var preset = _settings.Preset;
+            if (bi + 1 < user.Length && Enum.TryParse<QualityPreset>(user[bi + 1], true, out var p)) preset = p;
+            if (Graphics.NeedsRestart(preset) && !OS.GetCmdlineArgs().Contains("--rendering-method"))
+            {
+                Graphics.RestartInto(GetTree(), preset);
+                return;
+            }
+            _settings = new GameSettings { Preset = preset, PresetChosen = true, ShowFps = true };
+            double seconds = 75;
+            int si = Array.IndexOf(user, "--seconds");
+            if (si >= 0 && si + 1 < user.Length) double.TryParse(user[si + 1], System.Globalization.CultureInfo.InvariantCulture, out seconds);
+            _bench = new Benchmark(this, preset, seconds);
+        }
+        else if (Graphics.NeedsRestart(_settings.Preset) && _settings.PresetChosen && !OS.GetCmdlineArgs().Contains("--rendering-method"))
+        {
+            Graphics.RestartInto(GetTree(), _settings.Preset);
+            return;
+        }
+
+        _sim = new ShotSimulator();
+        _world = new RangeWorld { Name = "Range" };
+        AddChild(_world);
+        _world.Build();
+
+        _ball = new BallView { Name = "BallView" };
+        AddChild(_ball);
+        _ball.GroundHeight = _world.Ground.HeightAt;
+        _ball.Finished += OnBallFinished;
+
+        _cam = new CameraRig { Name = "CameraRig", Ball = _ball, TeePosition = TeeBallPosition(), GroundHeight = _world.Ground.HeightAt };
+        AddChild(_cam);
+        _ball.ViewCamera = _cam.Camera;
+        _ball.PlaceOnTee(TeeBallPosition());
+
+        _hud = new Hud { Name = "Hud" };
+        AddChild(_hud);
+        _hud.Units.Imperial = _settings.Imperial;
+        WireHud();
+        _hud.SetClub(_settings.Club);
+        _hud.SetCameraMode(_cam.Mode);
+
+        Graphics.Apply(_settings.Preset, GetViewport(), _world, _settings.RenderScale);
+        _hud.SyncSettings(_settings, Graphics.AdapterSummary());
+        ApplyDebugDisables();
+
+        if (_bench == null)
+        {
+            StartInput();
+            if (!_settings.PresetChosen) _autoPick = new AutoPick();
+        }
+        else
+        {
+            _hud.Toast($"Benchmark: {_bench.Preset}", 3);
+            _bench.Start();
+        }
+        RefreshConnections();
+        GD.Print($"OpenTee range ready. {Graphics.AdapterSummary()}, preset {_settings.Preset}");
+    }
+
+    private void ApplyDebugDisables()
+    {
+        if (Disabled.Count == 0) return;
+        var env = _world.WorldEnv.Environment;
+        foreach (var n in _world.GetChildren())
+        {
+            if (n is MultiMeshInstance3D mm && Disabled.Contains("trees") && mm.Name != "Grass") mm.Visible = false;
+            if (n is MultiMeshInstance3D g && Disabled.Contains("grass") && g.Name == "Grass") g.Visible = false;
+            if (n is MeshInstance3D t && Disabled.Contains("terrain") && t.Name == "Terrain") t.Visible = false;
+        }
+        if (Disabled.Contains("shadows")) _world.Sun.ShadowEnabled = false;
+        if (Disabled.Contains("ssao")) env.SsaoEnabled = false;
+        if (Disabled.Contains("glow")) env.GlowEnabled = false;
+        if (Disabled.Contains("fog")) env.FogEnabled = false;
+        if (Disabled.Contains("hud")) _hud.Visible = false;
+        if (Disabled.Contains("sky"))
+        {
+            env.BackgroundMode = Godot.Environment.BGMode.Color;
+            env.BackgroundColor = new Color(0.5f, 0.65f, 0.85f);
+            env.AmbientLightSource = Godot.Environment.AmbientSource.Color;
+            env.AmbientLightColor = new Color(0.5f, 0.55f, 0.6f);
+            env.ReflectedLightSource = Godot.Environment.ReflectionSource.Disabled;
+        }
+        if (Disabled.Contains("upscale")) GetViewport().Scaling3DMode = Viewport.Scaling3DModeEnum.Bilinear;
+    }
+
+    private static Vector3 TeeBallPosition() => new(0, 0.0365f, 0);
+
+    // ---------------------------------------------------------------- input hub
+
+    private void StartInput()
+    {
+        _hub?.Dispose();
+        _hub = new InputHub(new InputSettings
+        {
+            E6Enabled = _settings.E6Enabled,
+            OpenConnectAllowNetwork = _settings.AllowNetwork,
+        });
+        try { _hub.Start(); }
+        catch (Exception e) { _hud.Toast($"Input error: {e.Message}", 8); }
+        _hub.SetPlayer(_settings.RightHanded, _settings.Club);
+    }
+
+    private void DrainInput()
+    {
+        if (_hub == null) return;
+        while (_hub.TryDequeue(out var ev))
+        {
+            switch (ev)
+            {
+                case ShotEvent s:
+                    _pending.Enqueue(s.Shot);
+                    break;
+                case StatusEvent st:
+                    if (st.Status.Connected && !_deviceSeen.ContainsKey(st.Status.DeviceId))
+                        _hud.Toast($"{(string.IsNullOrEmpty(st.Status.DeviceId) ? st.Status.Source.ToString() : st.Status.DeviceId)} connected");
+                    _deviceSeen[st.Status.DeviceId] = DateTime.UtcNow;
+                    break;
+                case LogEvent l:
+                    GD.Print($"[input] {l.Message}");
+                    if (l.Message.StartsWith("Rejected", StringComparison.Ordinal) || l.Message.Contains("in use", StringComparison.Ordinal))
+                        _hud.Toast(l.Message, 6);
+                    break;
+            }
+        }
+    }
+
+    private void RefreshConnections()
+    {
+        var items = new List<(string, string, bool, bool)>();
+        if (_hub == null)
+        {
+            items.Add(("Inputs", _bench != null ? "off during benchmark" : "starting", false, false));
+            _hud.SetConnections(items);
+            return;
+        }
+        foreach (var l in _hub.Listeners)
+        {
+            string name = l switch
+            {
+                OpenConnectListener => "Open Connect",
+                E6Listener => "Garmin E6",
+                OpenGolfSimListener => "OpenGolfSim",
+                _ => l.GetType().Name,
+            };
+            bool connected = l.ClientCount > 0;
+            string detail = l.Error ?? (connected ? $"connected · :{l.Port}" : $"listening · :{l.Port}");
+            items.Add((name, detail, connected, l.Error == null));
+        }
+        if (!_settings.E6Enabled) items.Add(("Garmin E6", "off (Settings)", false, false));
+        items.Add(("Flight Relay", _hub.FlightRelayConnected ? "connected" : "not running", _hub.FlightRelayConnected, _hub.Settings.FlightRelayEnabled));
+        if (_hub.FlightRelayConnected && !_flightRelayWasConnected) _hud.Toast("Flight Relay connected");
+        _flightRelayWasConnected = _hub.FlightRelayConnected;
+        _hud.SetConnections(items);
+    }
+
+    // ---------------------------------------------------------------- shots
+
+    private void HandleShot(ShotData shot)
+    {
+        if (!shot.IsPlausible(out string reason))
+        {
+            _hud.Toast($"Shot ignored: {reason}", 5);
+            return;
+        }
+        var launch = shot.ToLaunchData();
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var result = _sim.Simulate(launch, _world.Ground, Coords.ToPhysics(TeeBallPosition()));
+        double simMs = sw.Elapsed.TotalMilliseconds;
+        var rec = new ShotRecord(++_shotNumber, _settings.Club, shot, result, DateTime.Now);
+        _shots.Add(rec);
+        if (_bench == null) ShotLog.Append(rec);
+        PlayRecord(rec, 1.0);
+        _hud.SetShots(_shots, _settings.Club);
+        const double yd = 0.9144;
+        GD.Print($"Shot {rec.Number} via {shot.Source} {shot.DeviceId}: {shot.BallSpeedMps / 0.44704:0.0} mph, {shot.VerticalLaunchDeg:0.0}° up, {shot.TotalSpinRpm:0} rpm, axis {shot.SpinAxisDeg:0.0} → carry {result.Carry / yd:0.0} yd, total {result.Total / yd:0.0} yd, side {result.TotalSide / yd:0.0} yd (sim {simMs:0.0} ms)");
+    }
+
+    private void PlayRecord(ShotRecord rec, double speed)
+    {
+        _current = rec;
+        _carryShown = false;
+        _ball.Play(rec.Result, TracerColor(rec), speed);
+        _cam.OnShotStarted();
+        _hud.ShowLaunch(rec.Data);
+    }
+
+    private static Color TracerColor(ShotRecord r) => r.Data.Source == InputSource.Simulator ? new Color(1.0f, 0.42f, 0.05f) : new Color(0.95f, 0.12f, 0.08f);
+
+    private void OnBallFinished()
+    {
+        if (_current != null) _hud.ShowResult(_current);
+        if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--snap-after-shot") >= 0)
+            GetTree().CreateTimer(1.0).Timeout += () => SaveScreenshot("user://screenshots/last_shot.png");
+    }
+
+    private bool ReadyForShot => !_ball.Playing || _ball.PlayTime > 1.0;
+
+    // ---------------------------------------------------------------- HUD wiring
+
+    private void WireHud()
+    {
+        _hud.ClubChanged += code =>
+        {
+            _settings.Club = code;
+            _settings.Save();
+            _hub?.SetPlayer(_settings.RightHanded, code);
+            _hud.SetClub(code);
+            _hud.SetShots(_shots, code);
+        };
+        _hud.SimulatorShot += s => _pending.Enqueue(s);
+        _hud.ReplayRequested += i => { if (i >= 0 && i < _shots.Count) PlayRecord(_shots[i], 1.0); };
+        _hud.PresetRequested += p =>
+        {
+            _settings.Preset = p;
+            _settings.PresetChosen = true;
+            _settings.RenderScale = 0;
+            _settings.Save();
+            if (Graphics.NeedsRestart(p)) { _hud.Toast("Restarting with the new renderer…"); Graphics.RestartInto(GetTree(), p); return; }
+            Graphics.Apply(p, GetViewport(), _world, 0);
+            _hud.SyncSettings(_settings, Graphics.AdapterSummary());
+            _hud.Toast($"Graphics: {p}");
+        };
+        _hud.RenderScaleChanged += v =>
+        {
+            _settings.RenderScale = v;
+            _settings.Save();
+            GetViewport().Scaling3DScale = v;
+        };
+        _hud.UnitsToggled += () =>
+        {
+            _settings.Imperial = !_settings.Imperial;
+            _settings.Save();
+            _hud.Units.Imperial = _settings.Imperial;
+            _hud.SetShots(_shots, _settings.Club);
+            if (_current != null) { _hud.ShowLaunch(_current.Data); if (!_ball.Playing) _hud.ShowResult(_current); }
+            _hud.SyncSettings(_settings, Graphics.AdapterSummary());
+        };
+        _hud.FpsToggled += on => { _settings.ShowFps = on; _settings.Save(); };
+        _hud.E6Toggled += on => { _settings.E6Enabled = on; _settings.Save(); StartInput(); RefreshConnections(); };
+        _hud.NetworkToggled += on => { _settings.AllowNetwork = on; _settings.Save(); StartInput(); RefreshConnections(); };
+        _hud.ClearSession += () => { _shots.Clear(); _ball.ClearMarkers(); _hud.SetShots(_shots, _settings.Club); };
+    }
+
+    public override void _UnhandledInput(Godot.InputEvent e)
+    {
+        if (e is not InputEventKey { Pressed: true, Echo: false } k) return;
+        switch (k.Keycode)
+        {
+            case Key.Space:
+                _hud.FireSimulator();
+                break;
+            case Key.R:
+                if (_current != null) PlayRecord(_current, k.ShiftPressed ? 0.35 : 1.0);
+                break;
+            case Key.C:
+                _cam.Mode = _cam.Mode switch
+                {
+                    CameraMode.Auto => CameraMode.Tee,
+                    CameraMode.Tee => CameraMode.Follow,
+                    CameraMode.Follow => CameraMode.Landing,
+                    _ => CameraMode.Auto,
+                };
+                if (_cam.Mode == CameraMode.Auto) _cam.ResetToTee();
+                _hud.SetCameraMode(_cam.Mode);
+                break;
+            case Key.F:
+                if (_cam.Mode == CameraMode.Free) { _cam.Mode = CameraMode.Auto; _cam.ResetToTee(); }
+                else _cam.EnterFree();
+                _hud.SetCameraMode(_cam.Mode);
+                break;
+            case Key.Tab:
+                _hud.ToggleSimulator();
+                break;
+            case Key.G:
+                _hud.ToggleSettings();
+                break;
+            case Key.Escape:
+                _hud.CloseSettings();
+                break;
+            case Key.H:
+                _hudHidden = !_hudHidden;
+                _hud.Visible = !_hudHidden;
+                break;
+            case Key.F11:
+                var mode = DisplayServer.WindowGetMode();
+                DisplayServer.WindowSetMode(mode == DisplayServer.WindowMode.Fullscreen ? DisplayServer.WindowMode.Windowed : DisplayServer.WindowMode.Fullscreen);
+                break;
+            case Key.F12:
+                SaveScreenshot(null);
+                break;
+            case >= Key.Key1 and <= Key.Key9:
+                int idx = (int)(k.Keycode - Key.Key1);
+                string[] quick = { "DR", "W3", "H4", "I5", "I7", "I9", "PW", "SW", "PT" };
+                string code = quick[idx];
+                _settings.Club = code;
+                _settings.Save();
+                _hub?.SetPlayer(_settings.RightHanded, code);
+                _hud.SetClub(code);
+                _hud.SetShots(_shots, code);
+                _hud.Toast(Clubs.Get(code).Name, 1.2);
+                break;
+            default:
+                return;
+        }
+        GetViewport().SetInputAsHandled();
+    }
+
+    private bool _hudHidden;
+
+    public string SaveScreenshot(string? path)
+    {
+        path ??= $"user://screenshots/opentee_{DateTime.Now:yyyyMMdd_HHmmss}.png";
+        DirAccess.MakeDirRecursiveAbsolute(path.GetBaseDir());
+        var img = GetViewport().GetTexture().GetImage();
+        img.SavePng(path);
+        string abs = ProjectSettings.GlobalizePath(path);
+        GD.Print($"Screenshot: {abs}");
+        return abs;
+    }
+
+    // ---------------------------------------------------------------- frame
+
+    public override void _Process(double delta)
+    {
+        DrainInput();
+        if (_pending.Count > 0 && ReadyForShot) HandleShot(_pending.Dequeue());
+
+        if (_current != null && !_carryShown && _ball.Shot == _current.Result && _ball.TimeToLanding <= 0)
+        {
+            _carryShown = true;
+            _hud.ShowCarry(_current);
+        }
+
+        _connRefresh -= delta;
+        if (_connRefresh <= 0) { _connRefresh = 1.0; RefreshConnections(); }
+
+        if (_settings.ShowFps || _bench != null)
+            _hud.SetFps($"{Engine.GetFramesPerSecond():0} fps · {_settings.Preset} · {GetViewport().Scaling3DScale * 100:0}% · {Graphics.CurrentRenderer}");
+        else
+            _hud.SetFps("");
+
+        _bench?.Tick(delta);
+        if (_autoPick != null && _autoPick.Tick(delta, out var pick))
+        {
+            _autoPick = null;
+            _settings.Preset = pick;
+            _settings.PresetChosen = true;
+            _settings.Save();
+            _hud.Toast($"Graphics set to {pick} for this PC (change in Settings, G)", 6);
+            if (Graphics.NeedsRestart(pick)) Graphics.RestartInto(GetTree(), pick);
+            else { Graphics.Apply(pick, GetViewport(), _world, 0); _hud.SyncSettings(_settings, Graphics.AdapterSummary()); }
+        }
+    }
+
+    public override void _ExitTree() => _hub?.Dispose();
+
+    // ---------------------------------------------------------------- benchmark hooks
+
+    internal CameraRig Cam => _cam;
+    internal Hud HudLayer => _hud;
+    internal void QueueShot(ShotData s) => _pending.Enqueue(s);
+    internal bool BallBusy => _ball.Playing || _pending.Count > 0;
+}
+
+/// <summary>First launch: measure a few seconds at Medium and pick the preset this PC can hold at 60 fps.</summary>
+public sealed class AutoPick
+{
+    private double _t;
+    private readonly List<double> _frames = new();
+
+    public bool Tick(double delta, out QualityPreset pick)
+    {
+        pick = QualityPreset.Medium;
+        _t += delta;
+        if (_t < 2.0) return false; // let shaders compile first
+        _frames.Add(delta);
+        if (_t < 7.0) return false;
+        double avg = _frames.Average();
+        double fps = 1.0 / Math.Max(avg, 1e-6);
+        bool discrete = RenderingServer.GetVideoAdapterType() == RenderingDevice.DeviceType.DiscreteGpu;
+        pick = fps < 50 ? QualityPreset.Low : fps < 95 || !discrete ? QualityPreset.Medium : fps < 160 ? QualityPreset.High : QualityPreset.Ultra;
+        GD.Print($"Auto graphics: {fps:0} fps at Medium on {Graphics.AdapterSummary()} → {pick}");
+        return true;
+    }
+}

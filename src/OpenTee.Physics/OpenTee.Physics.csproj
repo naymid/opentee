@@ -5,5 +5,7 @@
     <LangVersion>latest</LangVersion>
     <RootNamespace>OpenTee.Physics</RootNamespace>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <!-- Hot numeric code: always optimized, so Debug builds of the game and tests still compute a shot in milliseconds. -->
+    <Optimize>true</Optimize>
   </PropertyGroup>
 </Project>
