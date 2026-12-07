@@ -85,7 +85,7 @@ public static class Graphics
         vp.Scaling3DMode = compat ? Viewport.Scaling3DModeEnum.Bilinear : s.Scaling;
         vp.Scaling3DScale = renderScaleOverride > 0 ? renderScaleOverride : DefaultScale(p);
         vp.Msaa3D = s.Msaa;
-        vp.ScreenSpaceAA = s.ScreenAa;
+        vp.ScreenSpaceAA = compat ? Viewport.ScreenSpaceAAEnum.Disabled : s.ScreenAa; // FXAA is Forward+ only
         vp.UseTaa = s.Taa && !compat;
         // Turf is seen at grazing angles; without strong anisotropic filtering it blurs into flat colour a few metres out.
         vp.AnisotropicFilteringLevel = p >= QualityPreset.Medium ? Viewport.AnisotropicFiltering.Anisotropy16X : Viewport.AnisotropicFiltering.Anisotropy4X;
