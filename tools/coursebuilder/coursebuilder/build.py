@@ -5,11 +5,15 @@ sea level), Z = east, with the origin at the centre of the detail grid. Godot sh
 """
 from __future__ import annotations
 
+import argparse
 import gzip
 import json
 import math
+import os
+import re
 import sys
 import time
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -142,13 +146,15 @@ def smoothstep(e0, e1, x):
 # ---------------------------------------------------------------- the build
 
 class Builder:
-    def __init__(self, cfg: dict):
+    def __init__(self, cfg: dict, out_root: Path = COURSES_OUT):
         self.cfg = cfg
         self.id = cfg["id"]
         self.fr = Frame(cfg["utm_epsg"])
         self.report: list[str] = []
-        self.out = COURSES_OUT / self.id
+        self.out = out_root / self.id
         self.docs = DOCS_OUT / self.id
+        # Godot import settings only matter for packages that ship inside the game project.
+        self.in_project = (ROOT / "game") in self.out.resolve().parents
 
     def log(self, msg: str):
         print(msg)
@@ -744,7 +750,7 @@ class Builder:
         Image.open(self.aerial_backdrop).convert("RGB").save(self.out / "aerial_backdrop.jpg", quality=88)
         for name in ("aerial_detail.jpg", "aerial_backdrop.jpg"):
             imp = self.out / f"{name}.import"
-            if not imp.exists():
+            if self.in_project and not imp.exists():
                 # Mipmaps and VRAM compression: uncompressed terrain textures cost integrated GPUs dearly.
                 imp.write_text(IMPORT_SETTINGS, encoding="utf-8")
 
@@ -754,7 +760,7 @@ class Builder:
         lat, lon = self.fr.inv.transform(self.fr.oe, self.fr.on)[::-1]
         course = {
             "format": 1,
-            "id": self.id, "name": cfg["name"], "subtitle": cfg.get("subtitle", ""),
+            "id": self.id, "name": cfg["name"], "subtitle": cfg.get("subtitle", ""), "author": cfg.get("author", ""),
             "credits": "Elevation: USGS 3D Elevation Program (public domain). Imagery: USGS The National Map orthoimagery (USDA NAIP, public domain). "
                        "Course features © OpenStreetMap contributors, ODbL.",
             "location": {"lat": round(lat, 5), "lon": round(lon, 5)},
@@ -780,7 +786,7 @@ class Builder:
         (self.out / "course.json").write_text(json.dumps(course, separators=(",", ":")), encoding="utf-8")
         self._previews()
         sizes = sum(p.stat().st_size for p in self.out.iterdir() if p.is_file())
-        self.log(f"Package: {self.out.relative_to(ROOT)} ({sizes / 1e6:.1f} MB)")
+        self.log(f"Package: {self.out} ({sizes / 1e6:.1f} MB)")
         (self.docs / "report.md").write_text(f"# {cfg['name']}: build report\n\nBuilt {time.strftime('%Y-%m-%d')}.\n\n```\n"
                                              + "\n".join(self.report) + "\n```\n", encoding="utf-8")
 
@@ -880,10 +886,130 @@ class Builder:
         self.log(f"Done in {time.time() - t0:.0f} s")
 
 
+# ---------------------------------------------------------------- sharing
+
+def user_courses_folder() -> Path:
+    """The folder OpenTee reads players' own courses from (Godot's user:// for the OpenTee project)."""
+    if sys.platform == "win32":
+        base = Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")) / "Godot" / "app_userdata"
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support" / "Godot" / "app_userdata"
+    else:
+        base = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "godot" / "app_userdata"
+    return base / "OpenTee" / "courses"
+
+
+def resolve_out(out: str) -> Path:
+    return {"game": COURSES_OUT, "community": COURSES_OUT / "community", "user": user_courses_folder()}.get(out) or Path(out).resolve()
+
+
+def zip_package(pkg: Path) -> Path:
+    """dist/courses/<id>.zip with the package in one top folder, ready to attach to a submission or drop into OpenTee."""
+    dest = ROOT / "dist" / "courses" / f"{pkg.name}.zip"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(dest, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in sorted(pkg.iterdir()):
+            if f.is_file() and f.suffix != ".import":
+                z.write(f, f"{pkg.name}/{f.name}")
+    print(f"Zip: {dest} ({dest.stat().st_size / 1e6:.1f} MB)")
+    return dest
+
+
+# Real course and tour names are trademarks; shared courses use original names (see docs/BUILD_A_COURSE.md).
+BLOCKED_WORDS = [
+    "pebble", "augusta", "masters", "sawgrass", "tpc", "pga", "lpga", "usga", "ryder", "bethpage", "torrey", "pinehurst",
+    "oakmont", "shinnecock", "merion", "winged foot", "whistling straits", "kiawah", "bandon", "spyglass", "cypress point",
+    "st andrews", "st. andrews", "carnoustie", "muirfield", "troon", "riviera", "medinah", "baltusrol", "olympic club",
+    "east lake", "harbour town", "chambers bay", "erin hills", "valhalla", "hazeltine", "quail hollow", "national golf links",
+]
+
+
+def check_name(name: str) -> list[str]:
+    low = name.lower()
+    return [w for w in BLOCKED_WORDS if re.search(rf"\b{re.escape(w)}\b", low)]
+
+
+def new_config(argv: list[str]) -> None:
+    ap = argparse.ArgumentParser(prog="python -m coursebuilder new",
+                                 description="Start a course config from an OpenStreetMap golf course (relation or way).")
+    ap.add_argument("id", help="short id: lowercase letters, digits and underscores, e.g. heron_point")
+    ap.add_argument("--osm", required=True, help="the course outline on OpenStreetMap, e.g. relation/21909524 or way/123456")
+    ap.add_argument("--name", required=True, help="an ORIGINAL name, not the real club's name")
+    ap.add_argument("--subtitle", default="", help="one line about the course, e.g. 'Parkland in the Hudson Valley'")
+    ap.add_argument("--author", default="", help="your name or GitHub handle, shown in the game as 'Built by ...'")
+    ap.add_argument("--force", action="store_true", help="overwrite an existing config")
+    a = ap.parse_args(argv)
+    if not re.fullmatch(r"[a-z0-9_]{3,40}", a.id):
+        raise SystemExit("id must be 3-40 lowercase letters, digits or underscores")
+    if bad := check_name(a.name):
+        raise SystemExit(f"'{a.name}' uses {', '.join(bad)}: real course and tour names are trademarks. Pick an original name.")
+    m = re.fullmatch(r"(relation|way)/(\d+)", a.osm.strip())
+    if not m:
+        raise SystemExit("--osm must look like relation/12345 or way/12345 (open the course on openstreetmap.org and copy it from the URL)")
+    kind, oid = m.group(1), int(m.group(2))
+    path = CONFIGS / f"{a.id}.json"
+    if path.exists() and not a.force:
+        raise SystemExit(f"{path} already exists (use --force to overwrite)")
+
+    data = sources.overpass(f"[out:json][timeout:120];{kind}({oid});out center tags;")
+    el = next((e for e in data["elements"] if e["type"] == kind), None)
+    if el is None:
+        raise SystemExit(f"{kind}/{oid} was not found on OpenStreetMap")
+    tags = el.get("tags", {})
+    c = el.get("center") or {}
+    lat, lon = c.get("lat"), c.get("lon")
+    if lat is None:
+        raise SystemExit("could not find where that course is")
+    if tags.get("leisure") != "golf_course":
+        print(f"warning: {kind}/{oid} is not tagged leisure=golf_course")
+    zone = int((lon + 180) // 6) + 1
+    epsg = (32600 if lat >= 0 else 32700) + zone
+    in_us = (24 <= lat <= 50 and -125 <= lon <= -66) or (51 <= lat <= 72 and -170 <= lon <= -129) or (18 <= lat <= 23 and -161 <= lon <= -154) or (17.5 <= lat <= 18.6 and -67.5 <= lon <= -65)
+    if not in_us:
+        print("warning: this course looks to be outside the US. The builder uses USGS lidar and imagery, which cover the US only.")
+
+    holes = sources.overpass(f"[out:json][timeout:120];{kind}({oid});map_to_area->.a;way(area.a)[golf=hole];out tags;")["elements"]
+    nums = sorted({int(h["tags"]["ref"]) for h in holes if h.get("tags", {}).get("ref", "").isdigit()})
+    with_par = sum(1 for h in holes if h.get("tags", {}).get("par"))
+    cfg = {
+        "id": a.id, "name": a.name, "subtitle": a.subtitle, "author": a.author,
+        "osm_course": {"type": kind, "id": oid},
+        "utm_epsg": epsg, "margin_m": 220, "backdrop_km": 5.0,
+        "hole_overrides": {},
+    }
+    path.write_text(json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
+    print(f"Wrote {path.relative_to(ROOT)}")
+    print(f"  OpenStreetMap: {len(holes)} hole lines (numbered: {', '.join(map(str, nums)) or 'none'}), {with_par} with a par")
+    missing = [n for n in range(1, 19) if n not in nums]
+    if missing:
+        print(f"  Missing hole lines: {', '.join(map(str, missing))}. The builder needs all 18 holes mapped as golf=hole lines")
+        print("  with ref (hole number) and par tags. Add them on openstreetmap.org first (it helps everyone), or the build")
+        print("  will stop. See docs/BUILD_A_COURSE.md.")
+    print(f"  Coastal course? Add  \"ocean\": {{\"side\": \"west\", \"below_m\": 1.0}}  to the config (side = which way the sea is).")
+    print(f"Next: python -m coursebuilder {a.id} --out user --zip")
+
+
 def main(argv: list[str]) -> None:
-    if len(argv) < 1:
-        print("usage: python -m coursebuilder <course-id> [...]   (configs in tools/coursebuilder/courses)")
-        raise SystemExit(2)
-    for cid in argv:
-        cfg = json.loads((CONFIGS / f"{cid}.json").read_text(encoding="utf-8"))
-        Builder(cfg).run()
+    if argv and argv[0] == "new":
+        new_config(argv[1:])
+        return
+    ap = argparse.ArgumentParser(prog="python -m coursebuilder",
+                                 description="Build course packages. Start a new course with: python -m coursebuilder new --help")
+    ap.add_argument("ids", nargs="+", help="course ids (configs in tools/coursebuilder/courses) or paths to config .json files")
+    ap.add_argument("--out", default="game",
+                    help="where the package goes: game (game/courses, the default), community (game/courses/community), "
+                         "user (your OpenTee courses folder, playable right away), or a folder path")
+    ap.add_argument("--zip", action="store_true", help="also write dist/courses/<id>.zip to share or submit")
+    a = ap.parse_args(argv)
+    out_root = resolve_out(a.out)
+    for cid in a.ids:
+        cfg_path = Path(cid) if cid.endswith(".json") else CONFIGS / f"{cid}.json"
+        if not cfg_path.exists():
+            raise SystemExit(f"no config at {cfg_path} (start one with: python -m coursebuilder new {cid} --osm relation/<id> --name \"...\")")
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+        if bad := check_name(cfg.get("name", "")):
+            raise SystemExit(f"{cfg_path.name}: the name uses {', '.join(bad)}; pick an original name")
+        b = Builder(cfg, out_root)
+        b.run()
+        if a.zip:
+            zip_package(b.out)

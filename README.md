@@ -24,6 +24,11 @@
   <a href="https://naymid.github.io/opentee/clip.html"><b>▶ Full quality, 60 fps</b></a> · a drive on hole 4, Ultra preset
 </p>
 
+<p align="center">
+  <b>Your home course could be next.</b> Every OpenTee course is built from public map and lidar data, and the builder is in this repo.<br>
+  <a href="docs/BUILD_A_COURSE.md"><b>Build a course and share it →</b></a>
+</p>
+
 ---
 
 ## Why it exists
@@ -49,9 +54,9 @@ so anyone can read how a shot is calculated, fix it, or add a course.
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <h3>Courses from lidar</h3>
+      <h3>Build your own courses</h3>
       Ground from USGS 1 m lidar, holes, bunkers, water and trees from OpenStreetMap, natural ground from USGS
-      aerial photos. The first full 18 holes are in, and the builder is in this repo.
+      aerial photos. Three commands turn a mapped course into a playable one, and a zip shares it with anyone.
     </td>
     <td width="50%" valign="top">
       <h3>Course play</h3>
@@ -128,25 +133,42 @@ dotnet test tests/OpenTee.Physics.Tests
 dotnet run --project tools/calibrate -c Release -- --report-only   # per-club table
 ```
 
-## Courses
+## Courses: build them, share them
+
+OpenTee's course library is meant to be built by its players. If a course is mapped on OpenStreetMap, the builder
+turns it into a playable course from USGS lidar, OpenStreetMap and USGS aerial photos, with no art skills and no
+paid data. You play it the same day, and if you submit it, it ships with the game for everyone with your name on it.
 
 <p align="center">
-  <img src="docs/courses/cormorant_bluffs/holes.png" alt="Top-down views of all 18 holes of Cormorant Bluffs" width="88%">
+  <img src="docs/courses/cormorant_bluffs/holes.png" alt="Top-down views of all 18 holes of Cormorant Bluffs, as the builder renders every course" width="88%">
 </p>
 
-| Course | Holes | Par | Yards (back / middle / forward) |
-|---|---|---|---|
-| **Cormorant Bluffs**, a clifftop links over the Pacific | 18 | 72 | 7,898 / 7,296 / 6,473 |
+| Course | Built by | Holes | Par | Yards (back / middle / forward) |
+|---|---|---|---|---|
+| **Cormorant Bluffs**, a clifftop links over the Pacific | OpenTee | 18 | 72 | 7,898 / 7,296 / 6,473 |
+| **Yours?** [Build one →](docs/BUILD_A_COURSE.md) | | | | |
 
-`tools/coursebuilder` (Python, build time only) turns a bounding box into a playable course: it pulls USGS 3DEP lidar
-for the ground, OpenStreetMap for holes, tees, greens, fairways, bunkers, water, paths and trees, and USGS aerial
-photos for natural ground and the distant backdrop. Each build writes a report and a top-down render of every hole
-to `docs/courses/<id>/`. Courses ship under original names and are not affiliated with any real club.
+### Make one in an afternoon
 
 ```powershell
 pip install -r tools/coursebuilder/requirements.txt
-cd tools/coursebuilder; python -m coursebuilder cormorant_bluffs
+cd tools/coursebuilder
+python -m coursebuilder new heron_point --osm relation/123456 --name "Heron Point" --author your-github-handle
+python -m coursebuilder heron_point --out user --zip
 ```
+
+`new` finds the course on OpenStreetMap and checks that all 18 holes are mapped. The build drops the course straight
+into your game (under **Your courses** in the menu), writes a top-down render of every hole so you can check it, and
+zips it for sharing. Then [submit it](https://github.com/naymid/opentee/issues/new?template=course_submission.yml)
+and it joins **Community courses**. The full walkthrough, including how to fix a course's map, is in
+[docs/BUILD_A_COURSE.md](docs/BUILD_A_COURSE.md).
+
+### Play a course someone shared
+
+Press **Esc**, click **Open courses folder**, drop in the course's `.zip` and press **Refresh**.
+
+Courses ship under original names and aren't affiliated with any real club. The builder covers US courses for now
+(that's where the open 1 m lidar is); support for other countries' open lidar is a great first contribution.
 
 ## Graphics presets
 
@@ -202,7 +224,8 @@ Or open `game/project.godot` in the Godot editor and press **F5**.
 src/OpenTee.Physics/     flight, bounce, roll and atmosphere (pure C#)
 src/OpenTee.Input/       shot model and the 921 / 2483 / FRP / 3111 listeners
 game/                    Godot project: range, courses, HUD, cameras, replay, presets
-tools/coursebuilder/     lidar + OpenStreetMap → course package
+game/courses/community/  courses built and shared by players
+tools/coursebuilder/     lidar + OpenStreetMap → course package (new, build, --out user, --zip)
 tools/calibrate/         fits the aerodynamic constants to TrackMan data
 tools/shotsender/        sends test shots to a running game
 tests/                   physics and protocol tests
@@ -215,7 +238,9 @@ docs/                    benchmarks, course reports, media
 - [x] Launch monitor input: Open Connect, Garmin E6 route, Flight Relay, OpenGolfSim
 - [x] Driving range, replay and graphics presets
 - [x] First full course, end to end
-- [ ] Four more courses
+- [x] Build your own course and install shared ones from a zip
+- [ ] Four more courses, plus everything the community builds
+- [ ] Nine-hole courses, and courses outside the US from other countries' open lidar
 - [ ] Match play, Stableford, skins, scramble and best ball for up to four players
 - [ ] Hole flyovers and putting polish
 - [ ] Native Bluetooth drivers for the Garmin R10 and Square Golf
@@ -223,8 +248,12 @@ docs/                    benchmarks, course reports, media
 
 ## Contributing
 
-Issues and pull requests are welcome. Two things help a lot right now: shot logs from real launch monitors
-(the device's numbers next to OpenTee's carry, from `shots.csv`), and benchmark reports from gaming PCs on High and Ultra.
+Issues and pull requests are welcome. What helps most right now:
+
+1. **Courses.** Build one from your local course and [submit it](https://github.com/naymid/opentee/issues/new?template=course_submission.yml).
+   Mapping a course's holes on OpenStreetMap counts too: it's the first step for anyone who builds it.
+2. **Shot logs from real launch monitors:** the device's numbers next to OpenTee's carry, from `shots.csv`.
+3. **Benchmark reports** from gaming PCs on High and Ultra.
 
 ## Credits and license
 

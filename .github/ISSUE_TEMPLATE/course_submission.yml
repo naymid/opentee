@@ -1,0 +1,63 @@
+name: Submit a course
+description: Share a course you built so it ships with OpenTee for everyone
+title: "Course: "
+labels: ["course submission"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for building a course! The steps are in [docs/BUILD_A_COURSE.md](https://github.com/naymid/opentee/blob/main/docs/BUILD_A_COURSE.md).
+        Accepted courses go into **Community courses** in the game, with your name on them.
+  - type: input
+    id: name
+    attributes:
+      label: Course name
+      description: The original name you gave it (not the real club's name).
+      placeholder: Heron Point
+    validations:
+      required: true
+  - type: input
+    id: credit
+    attributes:
+      label: Credit as
+      description: Your name or GitHub handle, shown in the game as "Built by ...".
+    validations:
+      required: true
+  - type: input
+    id: osm
+    attributes:
+      label: OpenStreetMap id of the course outline
+      placeholder: relation/123456
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Config
+      description: Paste tools/coursebuilder/courses/<id>.json.
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: Package and hole map
+      description: Drag in dist/courses/<id>.zip and docs/courses/<id>/holes.png. A screenshot from the tee of your favourite hole is welcome too.
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Anything that looks off, holes you fixed on OpenStreetMap, which hole to play first.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: The name is original and isn't a real club's or tour's name.
+          required: true
+        - label: I played every hole and the tees, greens and pins are in the right places.
+          required: true
+        - label: I release the package under the ODbL (it's made from OpenStreetMap data) and my config under MIT.
+          required: true

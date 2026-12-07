@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: How to build a course
+    url: https://github.com/naymid/opentee/blob/main/docs/BUILD_A_COURSE.md
+    about: Turn any well-mapped US course into an OpenTee course in an afternoon.

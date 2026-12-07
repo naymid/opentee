@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Text.Json;
 using Godot;
 using OpenTee.Physics;
@@ -31,9 +32,16 @@ public sealed class CourseInfo
     public List<WaterInfo> Water { get; set; } = new();
     public VegetationInfo Vegetation { get; set; } = new();
 
-    /// <summary>Folder the package lives in (res://courses/&lt;id&gt;).</summary>
-    public string Dir { get; set; } = "";
+    /// <summary>Who built the package (their name or GitHub handle); empty for the courses OpenTee ships itself.</summary>
+    public string Author { get; set; } = "";
+
+    /// <summary>Folder the package lives in (res://courses/&lt;id&gt;, res://courses/community/&lt;id&gt; or user://courses/&lt;folder&gt;).</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string Dir { get; set; } = "";
+    [System.Text.Json.Serialization.JsonIgnore] public CourseSource Source { get; set; }
 }
+
+/// <summary>Where a course came from: shipped with OpenTee, contributed and accepted into the game, or installed by the player.</summary>
+public enum CourseSource { BuiltIn, Community, Installed }
 
 public sealed class GridInfo
 {
@@ -130,6 +138,10 @@ public readonly record struct Plant(float X, float Z, float Size, byte Kind);
 public static class CourseLibrary
 {
     public const string Root = "res://courses";
+    public const string CommunityRoot = "res://courses/community";
+    /// <summary>The player's own courses folder: %APPDATA%\Godot\app_userdata\OpenTee\courses on Windows.</summary>
+    public const string UserRoot = "user://courses";
+    private const long MaxZipBytes = 1L << 30; // a full 18-hole package is ~7 MB; anything near 1 GB is not a course
 
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -137,30 +149,144 @@ public static class CourseLibrary
         PropertyNameCaseInsensitive = true,
     };
 
-    /// <summary>Every course package shipped with the game, by id.</summary>
+    /// <summary>Courses found on the last scan that could not be loaded, with the reason (shown in the menu).</summary>
+    public static List<string> Problems { get; } = new();
+
+    public static string UserFolder
+    {
+        get
+        {
+            string path = ProjectSettings.GlobalizePath(UserRoot);
+            Directory.CreateDirectory(path);
+            return path;
+        }
+    }
+
+    /// <summary>Every playable course: shipped, community and the player's own. Zips dropped into the courses folder are unpacked first.</summary>
     public static List<CourseInfo> List()
     {
+        Problems.Clear();
         var list = new List<CourseInfo>();
-        using var dir = DirAccess.Open(Root);
-        if (dir == null) return list;
-        foreach (var id in dir.GetDirectories())
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void Scan(string root, CourseSource source)
         {
-            try { list.Add(Load(id)); }
-            catch (Exception e) { GD.PushWarning($"Course {id} skipped: {e.Message}"); }
+            using var dir = DirAccess.Open(root);
+            if (dir == null) return;
+            foreach (var folder in dir.GetDirectories())
+            {
+                if (source == CourseSource.BuiltIn && folder == "community") continue;
+                if (folder.StartsWith('.')) continue;
+                try
+                {
+                    var c = LoadDir($"{root}/{folder}", source);
+                    if (!ids.Add(c.Id)) { Problems.Add($"{folder}: a course with the id \"{c.Id}\" is already installed"); continue; }
+                    list.Add(c);
+                }
+                catch (Exception e)
+                {
+                    Problems.Add($"{folder}: {e.Message}");
+                    GD.PushWarning($"Course {folder} skipped: {e.Message}");
+                }
+            }
         }
-        list.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.Ordinal));
+        Scan(Root, CourseSource.BuiltIn);
+        Scan(CommunityRoot, CourseSource.Community);
+        try { UnpackZips(); } catch (Exception e) { Problems.Add($"Unpacking zips: {e.Message}"); }
+        Scan(UserRoot, CourseSource.Installed);
+        list.Sort((a, b) => a.Source != b.Source ? a.Source.CompareTo(b.Source) : string.Compare(a.Name, b.Name, StringComparison.Ordinal));
         return list;
     }
 
+    /// <summary>A course by its id (or by its folder name).</summary>
     public static CourseInfo Load(string id)
     {
-        string dir = $"{Root}/{id}";
+        foreach (var (root, source) in new[] { (Root, CourseSource.BuiltIn), (CommunityRoot, CourseSource.Community), (UserRoot, CourseSource.Installed) })
+            if (Godot.FileAccess.FileExists($"{root}/{id}/course.json"))
+                return LoadDir($"{root}/{id}", source);
+        foreach (var c in List())
+            if (string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase)) return c;
+        throw new FileNotFoundException($"No course with the id \"{id}\" (looked in the game and in {UserFolder})");
+    }
+
+    private static CourseInfo LoadDir(string dir, CourseSource source)
+    {
         string text = Godot.FileAccess.GetFileAsString($"{dir}/course.json");
-        if (string.IsNullOrEmpty(text)) throw new FileNotFoundException($"{dir}/course.json not found");
+        if (string.IsNullOrEmpty(text)) throw new FileNotFoundException("no course.json in this folder");
         var info = JsonSerializer.Deserialize<CourseInfo>(text, Json) ?? throw new InvalidDataException("course.json is empty");
+        if (info.Format != 1) throw new InvalidDataException($"course format {info.Format} needs a newer OpenTee");
         if (info.Holes.Count == 0) throw new InvalidDataException("course has no holes");
+        if (string.IsNullOrWhiteSpace(info.Id) || string.IsNullOrWhiteSpace(info.Name)) throw new InvalidDataException("course.json has no id or name");
+        foreach (var f in new[] { info.Height.File, info.Surface.File, info.Aerial.File })
+            if (!Godot.FileAccess.FileExists($"{dir}/{f}")) throw new FileNotFoundException($"missing {f}");
         info.Dir = dir;
+        info.Source = source;
         return info;
+    }
+
+    /// <summary>
+    /// Unpacks every .zip in the player's courses folder that hasn't been unpacked yet. A zip may hold the course files
+    /// directly or inside one top folder. Entries that would land outside the target folder are refused.
+    /// </summary>
+    private static void UnpackZips()
+    {
+        string root = UserFolder;
+        foreach (var zipPath in Directory.GetFiles(root, "*.zip"))
+        {
+            string name = Path.GetFileNameWithoutExtension(zipPath);
+            string target = Path.Combine(root, name);
+            if (Directory.Exists(target)) continue;
+            try
+            {
+                using var zip = ZipFile.OpenRead(zipPath);
+                long total = 0;
+                foreach (var e in zip.Entries) total += e.Length;
+                if (total > MaxZipBytes) throw new InvalidDataException("zip is too large to be a course");
+                // Strip a single top folder ("my_course/course.json" -> "course.json").
+
+                var json = zip.Entries.FirstOrDefault(e => e.Name == "course.json")
+                           ?? throw new InvalidDataException("no course.json in the zip");
+                string prefix = json.FullName[..^"course.json".Length];
+                string full = Path.GetFullPath(target) + Path.DirectorySeparatorChar;
+                string tmp = target + ".unpacking";
+                if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
+                string tmpFull = Path.GetFullPath(tmp) + Path.DirectorySeparatorChar;
+                foreach (var e in zip.Entries)
+                {
+                    if (!e.FullName.StartsWith(prefix, StringComparison.Ordinal) || e.FullName.EndsWith('/')) continue;
+                    string rel = e.FullName[prefix.Length..];
+                    if (rel.Length == 0) continue;
+                    string dest = Path.GetFullPath(Path.Combine(tmp, rel));
+                    if (!dest.StartsWith(tmpFull, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException($"unsafe path in zip: {e.FullName}");
+                    Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                    e.ExtractToFile(dest, true);
+                }
+                Directory.Move(tmp, target);
+                GD.Print($"Installed course zip {Path.GetFileName(zipPath)} -> {target}");
+            }
+            catch (Exception e)
+            {
+                Problems.Add($"{Path.GetFileName(zipPath)}: {e.Message}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// A course image. Shipped courses go through Godot's importer (VRAM-compressed, mipmapped); installed courses are
+    /// plain files on disk, so they are decoded here and given mipmaps (and compressed where the build supports it).
+    /// </summary>
+    public static Texture2D? LoadTexture(CourseInfo c, string file, bool mipmaps = true)
+    {
+        string path = $"{c.Dir}/{file}";
+        if (c.Dir.StartsWith("res://") && ResourceLoader.Exists(path)) return GD.Load<Texture2D>(path);
+        if (!Godot.FileAccess.FileExists(path)) return null;
+        var img = Image.LoadFromFile(ProjectSettings.GlobalizePath(path));
+        if (img == null || img.IsEmpty()) return null;
+        if (mipmaps)
+        {
+            img.GenerateMipmaps();
+            try { img.Compress(Image.CompressMode.S3Tc); } catch (Exception) { /* uncompressed still works */ }
+        }
+        return ImageTexture.CreateFromImage(img);
     }
 
     public static byte[] ReadGz(CourseInfo c, string file)

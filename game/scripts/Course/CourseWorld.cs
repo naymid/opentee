@@ -265,7 +265,7 @@ public partial class CourseWorld : GolfWorld
         return mesh;
     }
 
-    private Texture2D LoadTexture(string file) => GD.Load<Texture2D>($"{Info.Dir}/{file}");
+    private Texture2D LoadTexture(string file) => CourseLibrary.LoadTexture(Info, file) ?? throw new System.IO.FileNotFoundException($"{Info.Dir}/{file} missing");
 
     // ---------------------------------------------------------------- backdrop, water, buildings
 

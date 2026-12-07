@@ -80,6 +80,18 @@ public partial class Hud
         _menuCourses.AddThemeConstantOverride("separation", 10);
         scroll.AddChild(_menuCourses);
 
+        // Anyone can build a course from public survey data and share it; installing one is a drag and drop.
+        var add = new HBoxContainer();
+        add.AddThemeConstantOverride("separation", 10);
+        right.AddChild(add);
+        _menuAddInfo = L("Drop a course folder or .zip into your courses folder, then refresh.", 14, Muted);
+        _menuAddInfo.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+        _menuAddInfo.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+        add.AddChild(_menuAddInfo);
+        add.AddChild(SmallButton("Open courses folder", () => OS.ShellOpen(CourseLibrary.UserFolder)));
+        add.AddChild(SmallButton("Refresh", FillCourseList));
+        add.AddChild(SmallButton("Build your own", () => OS.ShellOpen("https://github.com/naymid/opentee/blob/main/docs/BUILD_A_COURSE.md")));
+
         var opts = new HBoxContainer();
         opts.AddThemeConstantOverride("separation", 14);
         right.AddChild(opts);
@@ -102,12 +114,52 @@ public partial class Hud
         play.AddThemeColorOverride("font_color", Accent);
         opts.AddChild(play);
 
-        _menuList = CourseLibrary.List();
-        foreach (var c in _menuList) _menuCourses.AddChild(CourseCard(c));
-        if (_menuList.Count == 0) _menuCourses.AddChild(L("No courses installed (game/courses).", 16, Muted));
-        else SelectCourse(_menuList[0].Id);
+        FillCourseList();
         _menu = dim;
         return dim;
+    }
+
+    private Label _menuAddInfo = null!;
+
+    /// <summary>(Re)scans the shipped, community and installed courses and lists them in groups.</summary>
+    private void FillCourseList()
+    {
+        foreach (var child in _menuCourses.GetChildren()) child.QueueFree();
+        _menuCards.Clear();
+        _menuList = CourseLibrary.List();
+        CourseSource? group = null;
+        foreach (var c in _menuList)
+        {
+            if (c.Source != group)
+            {
+                group = c.Source;
+                _menuCourses.AddChild(Cap(c.Source switch
+                {
+                    CourseSource.BuiltIn => "OpenTee courses",
+                    CourseSource.Community => "Community courses",
+                    _ => "Your courses",
+                }, 12, Muted));
+            }
+            _menuCourses.AddChild(CourseCard(c));
+        }
+        if (_menuList.Count == 0) _menuCourses.AddChild(L("No courses found.", 16, Muted));
+        int installed = _menuList.Count(c => c.Source == CourseSource.Installed);
+        _menuAddInfo.Text = CourseLibrary.Problems.Count > 0
+            ? $"Couldn't load: {string.Join("; ", CourseLibrary.Problems.Take(2))}"
+            : installed > 0
+                ? $"{installed} installed from your courses folder. Drop in more as folders or .zip files."
+                : "Drop a course folder or .zip into your courses folder, then refresh.";
+        _menuAddInfo.AddThemeColorOverride("font_color", CourseLibrary.Problems.Count > 0 ? new Color(1f, 0.55f, 0.45f) : Muted);
+        string? keep = _menuSelected != null && _menuList.Any(c => c.Id == _menuSelected) ? _menuSelected : _menuList.FirstOrDefault()?.Id;
+        if (keep != null) SelectCourse(keep);
+    }
+
+    private Button SmallButton(string text, Action onPress)
+    {
+        var b = new Button { Text = text, FocusMode = Control.FocusModeEnum.None, CustomMinimumSize = new Vector2(0, 36) };
+        b.AddThemeFontSizeOverride("font_size", 14);
+        b.Pressed += onPress;
+        return b;
     }
 
     private Button MenuButton(string text, Action onPress)
@@ -126,7 +178,7 @@ public partial class Hud
         var h = new HBoxContainer();
         h.AddThemeConstantOverride("separation", 16);
         card.AddChild(h);
-        var tex = ResourceLoader.Exists($"{c.Dir}/preview.png") ? GD.Load<Texture2D>($"{c.Dir}/preview.png") : null;
+        var tex = CourseLibrary.LoadTexture(c, "preview.png", mipmaps: false);
         if (tex != null)
             h.AddChild(new TextureRect { Texture = tex, ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize, StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered, CustomMinimumSize = new Vector2(150, 112) });
         var v = new VBoxContainer { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, Alignment = BoxContainer.AlignmentMode.Center };
@@ -134,6 +186,7 @@ public partial class Hud
         h.AddChild(v);
         v.AddChild(L(c.Name, 22, Colors.White, true));
         if (!string.IsNullOrEmpty(c.Subtitle)) v.AddChild(L(c.Subtitle, 15, Muted));
+        if (!string.IsNullOrEmpty(c.Author)) v.AddChild(L($"Built by {c.Author}", 14, Accent));
         int yards = c.Holes.Sum(x => x.Tee(TeeSet.Back).Yards);
         v.AddChild(L($"{c.Holes.Count} holes · Par {c.Par} · {yards:N0} yd from the back", 15, Muted));
         card.GuiInput += e =>
